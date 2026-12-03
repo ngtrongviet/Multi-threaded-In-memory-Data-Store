@@ -1,0 +1,21 @@
+# Build trees: one per CMake preset (build/debug, build/asan, ...)
+/build/
+
+# Personal CMake presets (local experiments; never shared)
+CMakeUserPresets.json
+
+# clangd: symlinked compile database and index cache
+/compile_commands.json
+/.cache/
+
+# Python virtual environment and caches
+/.venv/
+__pycache__/
+.pytest_cache/
+
+# libFuzzer writes reproducers into the working directory
+crash-*
+leak-*
+oom-*
+timeout-*
+slow-unit-*
