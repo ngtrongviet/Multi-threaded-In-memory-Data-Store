@@ -54,3 +54,18 @@ ninja 1.11.1
 Python 3.12.3
 git version 2.43.0
 ```
+]633;E;echo;d62fb4f7-6393-4ee8-bae1-fc33e69ee626]633;C
+## Dependencies (pinned in cmake/deps.cmake, recorded 2026-12-06)
+
+```text
+GIT_REPOSITORY https://github.com/google/googletest.git
+GIT_TAG        063de7e9578f82b369302001269680b4b1553359  # v1.18.0
+GIT_REPOSITORY https://github.com/google/benchmark.git
+GIT_TAG        a6b4a9f00b36c19af9997d68a1cf6e0b5b3d032c  # v1.10.0
+GIT_REPOSITORY https://github.com/Cyan4973/xxHash.git
+GIT_TAG        c87183a77d67f7d37e3d2d1b7eaac5e7c695e4f0  # v0.8.4
+GIT_REPOSITORY https://github.com/HdrHistogram/HdrHistogram_c.git
+GIT_TAG        30e9ce6ef5dcdc60f9270e1ca03c0966eaaf71d0  # 0.12.1
+GIT_REPOSITORY https://github.com/CLIUtils/CLI11.git
+GIT_TAG        cbd58a3696887b34c70949aef21a71735a0c2ad5  # v2.7.2
+```

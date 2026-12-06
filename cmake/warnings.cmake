@@ -1,5 +1,4 @@
-# Warning policy for coreshard's own targets. Third-party code (cmake/deps.cmake, Step 3) never
-# calls this function, so a new warning inside someone else's header cannot break our build.
+# Warning policy for coreshard's own targets. 
 function(coreshard_enable_warnings target)
   target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
   # -Werror through CMake's target property (CMake >= 3.24). It emits exactly -Werror, and a

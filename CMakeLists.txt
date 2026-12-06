@@ -2,12 +2,12 @@
 cmake_minimum_required(VERSION 3.28)
 
 project(coreshard
-    VERSION 0.0.1
-    DESCRIPTION "Redis-compatible in-memory key-value server, one keyspace shard per core (C++20)"
-    LANGUAGES C CXX)
+  VERSION 0.0.1
+  DESCRIPTION "Redis-compatible in-memory key-value server, one keyspace shard per core (C++20)"
+  LANGUAGES C CXX)  # C: HdrHistogram_c and xxHash are C libraries
 
 if(PROJECT_SOURCE_DIR STREQUAL PROJECT_BINARY_DIR)
-    message(FATAL_ERROR "In-source builds are not supported. Use a preset: cmake --preset debug")
+  message(FATAL_ERROR "In-source builds are not supported. Use a preset: cmake --preset debug")
 endif()
 
 # Language settings for every target in this tree, third-party code included.
@@ -18,6 +18,8 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF)  # no C++20 modules here: skip the per-file 
 
 list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
 include(warnings)
+# Step 4 puts include(sanitizers) here, before deps, so third-party code is instrumented too.
+include(deps)
 
 # Build metadata, generated into the build tree (never the source tree).
 configure_file(src/util/version.h.in "${PROJECT_BINARY_DIR}/generated/util/version.h" @ONLY)
@@ -25,10 +27,12 @@ configure_file(src/util/version.h.in "${PROJECT_BINARY_DIR}/generated/util/versi
 # -----------------------------------------------------------------------------------------------
 # coreshard_core: every piece of logic. The server, tests, fuzzers and benchmarks all link it.
 add_library(coreshard_core STATIC
-    src/server/options.cpp)
+  src/server/options.cpp)
 target_include_directories(coreshard_core
   PUBLIC  "${PROJECT_SOURCE_DIR}/src"         # consumers write #include "server/options.h"
   PRIVATE "${PROJECT_BINARY_DIR}/generated")  # only the library's own files see generated headers
+target_link_libraries(coreshard_core
+  PRIVATE CLI11::CLI11)  # an implementation detail: no public header mentions CLI11
 coreshard_enable_warnings(coreshard_core)
 
 # -----------------------------------------------------------------------------------------------
@@ -36,3 +40,8 @@ coreshard_enable_warnings(coreshard_core)
 add_executable(coreshard-server src/server/main.cpp)
 target_link_libraries(coreshard-server PRIVATE coreshard_core)
 coreshard_enable_warnings(coreshard-server)
+
+# -----------------------------------------------------------------------------------------------
+# Tests: everything registered below runs with `ctest --preset <name>`.
+enable_testing()
+add_subdirectory(tests/unit)
