@@ -32,6 +32,10 @@ std::string version_string() {
   line += kBuildType;
   line += ", ";
   line += kCompiler;
+  if (!kSanitizer.empty()) {
+    line += ", ";
+    line += kSanitizer;
+  }
   line += ')';
   return line;
 }

@@ -18,7 +18,7 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF)  # no C++20 modules here: skip the per-file 
 
 list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
 include(warnings)
-# Step 4 puts include(sanitizers) here, before deps, so third-party code is instrumented too.
+include(sanitizers)  # before deps, so third-party code is instrumented too
 include(deps)
 
 # Build metadata, generated into the build tree (never the source tree).

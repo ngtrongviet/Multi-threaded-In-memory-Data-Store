@@ -28,7 +28,8 @@ using ParseResult = std::variant<Options, ExitCode>;
 [[nodiscard]] ParseResult parse_options(std::span<const char* const> args, std::ostream& out,
                                         std::ostream& err);
 
-// One line naming this exact binary, e.g. "coreshard-server 0.0.1 (RelWithDebInfo, GNU 13.3.0)".
+// One line naming this exact binary, e.g. "coreshard-server 0.0.1 (RelWithDebInfo, GNU 13.3.0)"
+// or "coreshard-server 0.0.1 (Debug, Clang 18.1.3, asan)".
 // Benchmark scripts record it, so a Debug or sanitizer build can't be measured by mistake.
 [[nodiscard]] std::string version_string();
 

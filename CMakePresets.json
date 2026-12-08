@@ -21,6 +21,15 @@
       }
     },
     {
+      "name": "clang",
+      "hidden": true,
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang-18",
+        "CMAKE_CXX_COMPILER": "clang++-18"
+      }
+    },
+    {
       "name": "debug",
       "displayName": "Debug (GCC 13, -O0 -g)",
       "inherits": "gcc",
@@ -37,11 +46,41 @@
         "CMAKE_C_FLAGS": "-fno-omit-frame-pointer",
         "CMAKE_CXX_FLAGS": "-fno-omit-frame-pointer"
       }
+    },
+    {
+      "name": "asan",
+      "displayName": "AddressSanitizer + UndefinedBehaviorSanitizer (Clang 18, -O1 -g)",
+      "inherits": "clang",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CORESHARD_SANITIZER": "asan"
+      }
+    },
+    {
+      "name": "tsan",
+      "displayName": "ThreadSanitizer (Clang 18, -O1 -g)",
+      "inherits": "clang",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CORESHARD_SANITIZER": "tsan"
+      }
+    },
+    {
+      "name": "fuzz",
+      "displayName": "libFuzzer instrumentation + AddressSanitizer (Clang 18, -O1 -g)",
+      "inherits": "clang",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CORESHARD_SANITIZER": "fuzz"
+      }
     }
   ],
   "buildPresets": [
     { "name": "debug", "configurePreset": "debug" },
-    { "name": "release", "configurePreset": "release" }
+    { "name": "release", "configurePreset": "release" },
+    { "name": "asan", "configurePreset": "asan" },
+    { "name": "tsan", "configurePreset": "tsan" },
+    { "name": "fuzz", "configurePreset": "fuzz" }
   ],
   "testPresets": [
     {
@@ -51,7 +90,14 @@
       "execution": { "noTestsAction": "error" }
     },
     { "name": "debug", "inherits": "test-base", "configurePreset": "debug" },
-    { "name": "release", "inherits": "test-base", "configurePreset": "release" }
+    { "name": "release", "inherits": "test-base", "configurePreset": "release" },
+    {
+      "name": "asan",
+      "inherits": "test-base",
+      "configurePreset": "asan",
+      "environment": { "UBSAN_OPTIONS": "print_stacktrace=1" }
+    },
+    { "name": "tsan", "inherits": "test-base", "configurePreset": "tsan" }
   ],
   "workflowPresets": [
     {
@@ -68,6 +114,29 @@
         { "type": "configure", "name": "release" },
         { "type": "build", "name": "release" },
         { "type": "test", "name": "release" }
+      ]
+    },
+    {
+      "name": "asan",
+      "steps": [
+        { "type": "configure", "name": "asan" },
+        { "type": "build", "name": "asan" },
+        { "type": "test", "name": "asan" }
+      ]
+    },
+    {
+      "name": "tsan",
+      "steps": [
+        { "type": "configure", "name": "tsan" },
+        { "type": "build", "name": "tsan" },
+        { "type": "test", "name": "tsan" }
+      ]
+    },
+    {
+      "name": "fuzz",
+      "steps": [
+        { "type": "configure", "name": "fuzz" },
+        { "type": "build", "name": "fuzz" }
       ]
     }
   ]
