@@ -1,0 +1,15 @@
+# clang-tidy 18: the spec's three check families, every finding an error (spec §4, code quality).
+#   run: run-clang-tidy-18 -p build/asan -quiet "$(pwd)/(src|tests)/"
+---
+Checks: >
+  -*,
+  bugprone-*,
+  concurrency-*,
+  performance-*
+CheckOptions:
+  # Linux/glibc only: use glibc's MT-safety annotations. getenv is MT-Safe there (unless the
+  # environment is modified concurrently); strerror, localtime and friends are still flagged.
+  concurrency-mt-unsafe.FunctionSet: glibc
+WarningsAsErrors: '*'
+# Without this, clang-tidy silently skips findings inside our own headers.
+HeaderFilterRegex: '.*/(src|tests)/.*'

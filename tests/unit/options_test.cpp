@@ -5,7 +5,6 @@
 #include <initializer_list>
 #include <sstream>
 #include <string>
-#include <utility>
 #include <variant>
 #include <vector>
 
@@ -26,7 +25,7 @@ Outcome ParseArgs(std::initializer_list<const char*> args) {
   std::ostringstream out;
   std::ostringstream err;
   ParseResult result = parse_options(argv, out, err);
-  return {std::move(result), out.str(), err.str()};
+  return {result, out.str(), err.str()};
 }
 
 TEST(ParseOptions, DefaultsToPort7379AndPrintsNothing) {

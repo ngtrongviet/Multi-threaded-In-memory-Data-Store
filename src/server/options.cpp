@@ -6,8 +6,7 @@
 
 namespace coreshard::server {
 
-ParseResult parse_options(std::span<const char* const> args, std::ostream& out,
-                          std::ostream& err) {
+ParseResult parse_options(std::span<const char* const> args, std::ostream& out, std::ostream& err) {
   Options options;  // defaults live in the struct; CLI11 overwrites only what was given
 
   CLI::App app{"Redis-compatible in-memory key-value server", "coreshard-server"};

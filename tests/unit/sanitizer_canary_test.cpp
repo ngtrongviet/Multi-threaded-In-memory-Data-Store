@@ -39,8 +39,12 @@ TEST(SanitizerCanary, DataRace) {  // tsan preset: ThreadSanitizer
   if (!Armed("race")) GTEST_SKIP() << "set CORESHARD_CANARY=race to arm";
   int counter = 0;  // deliberately not atomic
   {
-    std::jthread a([&counter] { for (int i = 0; i < 100000; ++i) ++counter; });
-    std::jthread b([&counter] { for (int i = 0; i < 100000; ++i) ++counter; });
+    std::jthread a([&counter] {
+      for (int i = 0; i < 100000; ++i) ++counter;
+    });
+    std::jthread b([&counter] {
+      for (int i = 0; i < 100000; ++i) ++counter;
+    });
   }
   EXPECT_GT(counter, 0);
 }
