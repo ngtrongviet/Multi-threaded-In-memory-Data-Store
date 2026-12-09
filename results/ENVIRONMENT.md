@@ -69,18 +69,47 @@ GIT_TAG        30e9ce6ef5dcdc60f9270e1ca03c0966eaaf71d0  # 0.12.1
 GIT_REPOSITORY https://github.com/CLIUtils/CLI11.git
 GIT_TAG        cbd58a3696887b34c70949aef21a71735a0c2ad5  # v2.7.2
 ```
-]633;E;echo;d62fb4f7-6393-4ee8-bae1-fc33e69ee626]633;C
-## Dependencies (pinned in cmake/deps.cmake, recorded 2026-12-08)
+
+## Benchmark, profiling and test tools (recorded 2026-12-10)
 
 ```text
-GIT_REPOSITORY https://github.com/google/googletest.git
-GIT_TAG        063de7e9578f82b369302001269680b4b1553359  # v1.18.0
-GIT_REPOSITORY https://github.com/google/benchmark.git
-GIT_TAG        a6b4a9f00b36c19af9997d68a1cf6e0b5b3d032c  # v1.10.0
-GIT_REPOSITORY https://github.com/Cyan4973/xxHash.git
-GIT_TAG        c87183a77d67f7d37e3d2d1b7eaac5e7c695e4f0  # v0.8.4
-GIT_REPOSITORY https://github.com/HdrHistogram/HdrHistogram_c.git
-GIT_TAG        30e9ce6ef5dcdc60f9270e1ca03c0966eaaf71d0  # 0.12.1
-GIT_REPOSITORY https://github.com/CLIUtils/CLI11.git
-GIT_TAG        cbd58a3696887b34c70949aef21a71735a0c2ad5  # v2.7.2
+Redis server v=8.12.2 sha=00000000:1 malloc=jemalloc-5.3.0 bits=64 build=45cb64290a692cbf
+memtier_benchmark v=2.6.2 sha=00000000:0 bits=64 libevent=2.1.12-stable openssl=OpenSSL 3.0.13 30 Jan 2024 prometheus=yes
+apt: redis-server 6:8.12.2-1rl1~noble1, memtier-benchmark 2.6.2~noble; held: memtier-benchmark redis redis-server redis-tools
+perf version 6.18.58.1.ga989171929be
+perf source: microsoft/WSL2-Linux-Kernel tag linux-msft-wsl-6.18.58.1 (commit a989171929be); perf_event_paranoid=1
+FlameGraph: 41fee1f99f9276008b7cd112fca19dc3ea84ac32
+Python 3.12.3
+ulimit -n: 65536
+```
+
+Python packages (top level; requirements.txt pins every package):
+
+```text
+matplotlib==3.11.2
+pandas==3.1.2
+pytest==9.2.0
+pytest-timeout==2.4.0
+PyYAML==6.0.4
+redis==8.2.0
+```
+
+CPU topology for thread pinning (`lscpu -e`):
+
+```text
+CPU NODE SOCKET CORE L1d:L1i:L2:L3 ONLINE
+  0    0      0    0 0:0:0:0          yes
+  1    0      0    1 1:1:1:0          yes
+  2    0      0    2 2:2:2:0          yes
+  3    0      0    3 3:3:3:0          yes
+  4    0      0    4 4:4:4:0          yes
+  5    0      0    5 5:5:5:0          yes
+  6    0      0    6 6:6:6:0          yes
+  7    0      0    7 7:7:7:0          yes
+  8    0      0    8 8:8:8:0          yes
+  9    0      0    9 9:9:9:0          yes
+ 10    0      0   10 10:10:10:0       yes
+ 11    0      0   11 11:11:11:0       yes
+ 12    0      0   12 12:12:12:0       yes
+ 13    0      0   13 13:13:13:0       yes
 ```
