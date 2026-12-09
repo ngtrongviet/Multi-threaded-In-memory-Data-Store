@@ -1,0 +1,119 @@
+# CI for coreshard (spec §5, M0 task 6): the three builds the spec names, each one
+# `cmake --workflow` on a preset, using the same Ubuntu 24.04 packages as the local WSL2 setup.
+# The asan job also checks formatting and runs clang-tidy; both sanitizer jobs prove their
+# sanitizer still fires by arming the canaries in tests/unit/sanitizer_canary_test.cpp.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash  # explicit bash adds -o pipefail; the implicit default is plain `bash -e`
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - preset: release
+            name: GCC 13 release
+          - preset: asan
+            name: Clang 18 asan + format + tidy
+          - preset: tsan
+            name: Clang 18 tsan
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false  # nothing here pushes, so don't leave the token on disk
+
+      - name: Install the Ubuntu 24.04 toolchain used locally
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build gcc-13 g++-13 clang-18 libclang-rt-18-dev \
+            clang-format-18 clang-tidy-18 zlib1g-dev
+          # The runner ships newer CMake and Ninja in /usr/local/bin. Put Ubuntu's packages
+          # first so CI uses exactly the versions recorded in results/ENVIRONMENT.md.
+          echo "/usr/bin" >> "$GITHUB_PATH"
+
+      - name: Record tool versions
+        run: |
+          # Full output, no `| head -1`: under pipefail, head exiting early can kill the
+          # writer with SIGPIPE (exit 141) and fail this step now and then.
+          cmake --version
+          echo "ninja $(ninja --version)"
+          g++-13 --version
+          clang++-18 --version
+          clang-format-18 --version
+          clang-tidy-18 --version
+
+      - name: Lower ASLR entropy for the sanitizers
+        if: matrix.preset != 'release'
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+
+      - name: Restore fetched dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: build/${{ matrix.preset }}/_deps
+          key: deps-${{ matrix.preset }}-${{ hashFiles('cmake/deps.cmake') }}
+
+      - name: Check formatting (clang-format 18)
+        if: matrix.preset == 'asan'
+        run: clang-format-18 --dry-run --Werror $(git ls-files '*.h' '*.cpp')
+
+      - name: Configure, build and test
+        run: cmake --workflow --preset ${{ matrix.preset }}
+
+      - name: Show which binary was tested
+        run: ./build/${{ matrix.preset }}/coreshard-server --version
+
+      - name: Static analysis (clang-tidy 18)
+        if: matrix.preset == 'asan'
+        run: |
+          log="${RUNNER_TEMP:-/tmp}/tidy.log"  # logs go outside the checkout
+          run-clang-tidy-18 -p build/asan -quiet "$(pwd)/(src|tests)/" | tee "$log"
+          # A path pattern that matches nothing makes run-clang-tidy check zero files and exit 0.
+          files=$(grep -c '^clang-tidy-18 ' "$log" || true)
+          echo "clang-tidy checked ${files} files"
+          test "${files}" -gt 0
+
+      - name: Sanitizer canaries must be caught
+        if: matrix.preset != 'release'
+        run: |
+          tests=build/${{ matrix.preset }}/tests/unit/coreshard_tests
+          log="${RUNNER_TEMP:-/tmp}/canary.log"  # logs go outside the checkout
+          expect_caught() {  # $1: canary to arm, $2: text its sanitizer must print
+            if CORESHARD_CANARY="$1" "$tests" --gtest_filter='SanitizerCanary.*' > "$log" 2>&1; then
+              echo "::error::canary '$1' passed, so this build is not instrumented"
+              cat "$log"
+              exit 1
+            fi
+            if ! grep -q "$2" "$log"; then
+              echo "::error::canary '$1' failed without the expected sanitizer report"
+              cat "$log"
+              exit 1
+            fi
+            echo "canary '$1' caught: $(grep -m1 "$2" "$log")"
+          }
+          if [ "${{ matrix.preset }}" = asan ]; then
+            expect_caught heap 'ERROR: AddressSanitizer: heap-buffer-overflow'
+            expect_caught ub 'runtime error: signed integer overflow'
+          else
+            expect_caught race 'WARNING: ThreadSanitizer: data race'
+          fi
