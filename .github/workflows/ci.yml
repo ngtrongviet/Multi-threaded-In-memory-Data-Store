@@ -1,7 +1,8 @@
-# CI for coreshard (spec §5, M0 task 6): the three builds the spec names, each one
-# `cmake --workflow` on a preset, using the same Ubuntu 24.04 packages as the local WSL2 setup.
-# The asan job also checks formatting and runs clang-tidy; both sanitizer jobs prove their
-# sanitizer still fires by arming the canaries in tests/unit/sanitizer_canary_test.cpp.
+# CI for coreshard (spec §5, M0 task 6): the three builds the spec names, plus the 60 s libFuzzer
+# smoke test from §7. Each job runs `cmake --workflow` on a preset, using the same Ubuntu 24.04
+# packages as the local WSL2 setup. The asan job also checks formatting; the asan and fuzz jobs
+# run clang-tidy; both sanitizer jobs prove their sanitizer still fires by arming the canaries in
+# tests/unit/sanitizer_canary_test.cpp.
 name: CI
 
 on:
@@ -36,6 +37,8 @@ jobs:
             name: Clang 18 asan + format + tidy
           - preset: tsan
             name: Clang 18 tsan
+          - preset: fuzz
+            name: Clang 18 fuzz smoke (60 s)
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -84,17 +87,20 @@ jobs:
         run: ./build/${{ matrix.preset }}/coreshard-server --version
 
       - name: Static analysis (clang-tidy 18)
-        if: matrix.preset == 'asan'
+        if: matrix.preset == 'asan' || matrix.preset == 'fuzz'
         run: |
+          # A compile database only covers what its build compiles: asan's covers src/ and tests/;
+          # only the fuzz build compiles fuzz/.
+          if [ "${{ matrix.preset }}" = asan ]; then paths='(src|tests)/'; else paths='fuzz/'; fi
           log="${RUNNER_TEMP:-/tmp}/tidy.log"  # logs go outside the checkout
-          run-clang-tidy-18 -p build/asan -quiet "$(pwd)/(src|tests)/" | tee "$log"
+          run-clang-tidy-18 -p "build/${{ matrix.preset }}" -quiet "$(pwd)/${paths}" | tee "$log"
           # A path pattern that matches nothing makes run-clang-tidy check zero files and exit 0.
           files=$(grep -c '^clang-tidy-18 ' "$log" || true)
           echo "clang-tidy checked ${files} files"
           test "${files}" -gt 0
 
       - name: Sanitizer canaries must be caught
-        if: matrix.preset != 'release'
+        if: matrix.preset == 'asan' || matrix.preset == 'tsan'
         run: |
           tests=build/${{ matrix.preset }}/tests/unit/coreshard_tests
           log="${RUNNER_TEMP:-/tmp}/canary.log"  # logs go outside the checkout
@@ -117,3 +123,14 @@ jobs:
           else
             expect_caught race 'WARNING: ThreadSanitizer: data race'
           fi
+
+      - name: Fuzz the RESP parser for 60 s
+        if: matrix.preset == 'fuzz'
+        run: |
+          # New inputs go to a scratch directory, so the committed corpus only seeds the run.
+          # libFuzzer exits non-zero on a crash, a broken property, a leak, or an input that
+          # takes longer than -timeout seconds; small failing inputs are printed in the log.
+          scratch="${RUNNER_TEMP:-/tmp}/corpus"
+          mkdir -p "$scratch"
+          ./build/fuzz/fuzz/resp_parser_fuzz "$scratch" fuzz/corpus \
+            -max_total_time=60 -timeout=10 -print_final_stats=1

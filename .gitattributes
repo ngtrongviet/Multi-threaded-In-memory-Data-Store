@@ -1,3 +1,5 @@
 # Normalise every text file to LF, even if it is ever edited from the Windows side.
 # A CRLF shell or Python script fails in Linux with errors like  /usr/bin/env: 'bash\r'.
 * text=auto eol=lf
+# Fuzz inputs are raw bytes. Without this, git would turn every \r\n in a RESP frame into \n.
+fuzz/corpus/** binary
