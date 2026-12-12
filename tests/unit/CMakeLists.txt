@@ -2,6 +2,7 @@
 add_executable(coreshard_tests
   buffer_test.cpp
   options_test.cpp
+  resp_parser_test.cpp
   resp_writer_test.cpp
   sanitizer_canary_test.cpp)
 target_link_libraries(coreshard_tests PRIVATE coreshard_core GTest::gtest_main)
@@ -11,6 +12,10 @@ include(GoogleTest)
 # PRE_TEST lists the tests when ctest runs rather than as a build step, so a test binary that
 # can't start (a sanitizer refusing to run, say) shows up as a failed test, not a broken build.
 # The sanitizer canaries are deliberate bugs: ctest never registers them; they're run by hand.
+# NO_PRETTY_VALUES keeps GoogleTest's own names for parameterised cases. Without it, CMake pastes
+# each printed parameter into the CTest name, and a struct prints as raw bytes, pointers included,
+# so the names changed on every run.
 gtest_discover_tests(coreshard_tests
   DISCOVERY_MODE PRE_TEST
+  NO_PRETTY_VALUES
   TEST_FILTER "-SanitizerCanary.*")
