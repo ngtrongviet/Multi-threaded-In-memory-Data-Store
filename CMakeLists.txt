@@ -47,3 +47,9 @@ coreshard_enable_warnings(coreshard-server)
 # Tests: everything registered below runs with `ctest --preset <name>`.
 enable_testing()
 add_subdirectory(tests/unit)
+
+# -----------------------------------------------------------------------------------------------
+# Fuzz targets need libFuzzer, so only the fuzz preset (Clang) builds them.
+if(CORESHARD_SANITIZER STREQUAL "fuzz")
+  add_subdirectory(fuzz)
+endif()
