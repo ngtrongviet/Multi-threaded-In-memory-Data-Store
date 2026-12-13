@@ -1,10 +1,12 @@
 # Unit tests: one GoogleTest executable. Every TEST becomes its own CTest test.
 add_executable(coreshard_tests
   buffer_test.cpp
+  clock_test.cpp
   options_test.cpp
   resp_parser_test.cpp
   resp_writer_test.cpp
-  sanitizer_canary_test.cpp)
+  sanitizer_canary_test.cpp
+  store_test.cpp)
 target_link_libraries(coreshard_tests PRIVATE coreshard_core GTest::gtest_main)
 coreshard_enable_warnings(coreshard_tests)
 
