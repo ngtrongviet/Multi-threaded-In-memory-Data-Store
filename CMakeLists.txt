@@ -29,7 +29,8 @@ configure_file(src/util/version.h.in "${PROJECT_BINARY_DIR}/generated/util/versi
 add_library(coreshard_core STATIC
   src/resp/parser.cpp
   src/resp/writer.cpp
-  src/server/options.cpp)
+  src/server/options.cpp
+  src/store/store.cpp)
 target_include_directories(coreshard_core
   PUBLIC  "${PROJECT_SOURCE_DIR}/src"         # consumers write #include "server/options.h"
   PRIVATE "${PROJECT_BINARY_DIR}/generated")  # only the library's own files see generated headers
