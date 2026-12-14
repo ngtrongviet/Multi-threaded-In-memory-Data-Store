@@ -7,7 +7,10 @@ add_executable(coreshard_tests
   cmd_keys_test.cpp
   cmd_strings_test.cpp
   cmd_table_test.cpp
+  conn_test.cpp
+  fd_test.cpp
   integer_test.cpp
+  loop_test.cpp
   options_test.cpp
   resp_parser_test.cpp
   resp_writer_test.cpp

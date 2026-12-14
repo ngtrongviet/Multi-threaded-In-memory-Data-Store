@@ -33,6 +33,8 @@ add_library(coreshard_core STATIC
   src/cmd/table.cpp
   src/resp/parser.cpp
   src/resp/writer.cpp
+  src/server/conn.cpp
+  src/server/loop.cpp
   src/server/options.cpp
   src/store/store.cpp)
 target_include_directories(coreshard_core
