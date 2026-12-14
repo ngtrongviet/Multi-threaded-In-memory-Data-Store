@@ -1,7 +1,13 @@
 # Unit tests: one GoogleTest executable. Every TEST becomes its own CTest test.
 add_executable(coreshard_tests
+  ascii_test.cpp
   buffer_test.cpp
   clock_test.cpp
+  cmd_admin_test.cpp
+  cmd_keys_test.cpp
+  cmd_strings_test.cpp
+  cmd_table_test.cpp
+  integer_test.cpp
   options_test.cpp
   resp_parser_test.cpp
   resp_writer_test.cpp

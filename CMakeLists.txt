@@ -27,6 +27,10 @@ configure_file(src/util/version.h.in "${PROJECT_BINARY_DIR}/generated/util/versi
 # -----------------------------------------------------------------------------------------------
 # coreshard_core: every piece of logic. The server, tests, fuzzers and benchmarks all link it.
 add_library(coreshard_core STATIC
+  src/cmd/admin.cpp
+  src/cmd/keys.cpp
+  src/cmd/strings.cpp
+  src/cmd/table.cpp
   src/resp/parser.cpp
   src/resp/writer.cpp
   src/server/options.cpp
