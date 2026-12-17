@@ -1,11 +1,16 @@
 // coreshard-server entry point. Deliberately thin: everything testable lives in coreshard_core.
+#include <signal.h>
+
 #include <cstddef>
 #include <exception>
 #include <iostream>
 #include <span>
 #include <variant>
 
+#include "cmd/table.h"
+#include "server/loop.h"
 #include "server/options.h"
+#include "store/store.h"
 
 namespace server = coreshard::server;
 
@@ -21,8 +26,18 @@ int main(int argc, char** argv) {
     }
 
     const auto& options = std::get<server::Options>(parsed);
-    std::cout << server::version_string() << ": configured for port " << options.port
-              << " (the server itself arrives in M1)\n";
+    // Declared before the loop, so they outlive it: the loop's connections refer to both.
+    const coreshard::cmd::CommandTable table = coreshard::cmd::make_command_table();
+    coreshard::store::Store store;
+    server::EventLoop loop(table, store, options.port);
+
+    // Flushed at once: a script that starts the server waits for this line.
+    std::cout << server::version_string() << " listening on " << server::kListenAddress << ':'
+              << loop.port() << '\n'
+              << std::flush;
+    const int stopped_by = loop.run();
+    std::cout << "coreshard-server: " << (stopped_by == SIGINT ? "SIGINT" : "SIGTERM")
+              << " received, shutting down\n";
     return 0;
   } catch (const std::exception& e) {
     std::cerr << "coreshard-server: " << e.what() << '\n';

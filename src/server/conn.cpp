@@ -1,0 +1,165 @@
+#include "server/conn.h"
+
+#include <sys/epoll.h>
+#include <sys/socket.h>
+#include <sys/types.h>
+
+#include <algorithm>
+#include <cerrno>
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <utility>
+
+#include "cmd/table.h"
+#include "resp/parser.h"
+#include "resp/writer.h"
+
+namespace coreshard::server {
+namespace {
+
+// recv() size (spec M1 task 3).
+constexpr std::size_t kReadChunk = std::size_t{64} << 10;
+
+}  // namespace
+
+Connection::Connection(UniqueFd socket, std::uint64_t id, CommandEnv env, ConnectionLimits limits)
+    : socket_(std::move(socket)), id_(id), env_(env), limits_(limits) {}
+
+void Connection::on_events(std::uint32_t events) {
+  // EPOLLHUP and EPOLLERR need no branch of their own: the recv() or send() below returns 0 or
+  // the error, and the normal paths deal with it.
+  if (reading_ && (events & (EPOLLIN | EPOLLHUP | EPOLLERR)) != 0) {
+    read_and_execute();
+  }
+  // Send right away rather than waiting for EPOLLOUT: usually the socket has room, and the
+  // replies leave in this same iteration.
+  if (!finished() && !out_.empty()) {
+    flush();
+  }
+}
+
+std::uint32_t Connection::interest() const noexcept {
+  if (finished()) {
+    return 0;
+  }
+  std::uint32_t events = 0;
+  if (reading_) {
+    events |= EPOLLIN;
+  }
+  if (!out_.empty()) {
+    events |= EPOLLOUT;
+  }
+  return events;
+}
+
+bool Connection::finished() const noexcept {
+  switch (close_reason_) {
+    case CloseReason::kNone:
+      return false;
+    case CloseReason::kClientClosed:
+    case CloseReason::kQuit:
+    case CloseReason::kProtocolError:
+      return out_.empty();
+    case CloseReason::kOutputLimit:
+    case CloseReason::kInputLimit:
+    case CloseReason::kIoError:
+      return true;
+  }
+  return true;
+}
+
+// recv() in 64 KiB chunks until EAGAIN (spec M1 task 3), up to the read budget. Commands run
+// after every chunk, so the input buffer only ever holds the one command still arriving.
+void Connection::read_and_execute() {
+  std::size_t budget = limits_.read_budget_bytes;
+  while (reading_ && budget > 0) {
+    const std::span<char> room = in_.prepare(kReadChunk);
+    const ssize_t n = ::recv(socket_.get(), room.data(), kReadChunk, 0);
+    if (n > 0) {
+      const auto received = static_cast<std::size_t>(n);
+      in_.commit(received);
+      budget -= std::min(budget, received);
+      execute_complete_commands();
+      if (reading_ && in_.size() > limits_.max_input_bytes) {
+        close_now(CloseReason::kInputLimit);
+      }
+    } else if (n == 0) {
+      stop_reading(CloseReason::kClientClosed);
+    } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+      return;  // drained: epoll reports the socket again when more arrives
+    } else if (errno != EINTR) {
+      close_now(CloseReason::kIoError);
+    }
+  }
+}
+
+void Connection::execute_complete_commands() {
+  cmd::Context ctx{.store = env_.store, .clock = env_.clock, .out = out_};
+  while (reading_) {
+    // The output cap: before adding another reply, give a reading client the chance to drain
+    // what is queued. If that doesn't bring the output under the cap, the client isn't reading.
+    if (out_.size() >= limits_.max_output_bytes) {
+      flush();
+      if (!reading_) {
+        return;  // the send failed: the connection is already closing
+      }
+      if (out_.size() >= limits_.max_output_bytes) {
+        close_now(CloseReason::kOutputLimit);
+        return;
+      }
+    }
+    std::size_t consumed = 0;
+    const resp::ParseStatus status = parser_.parse(in_.readable(), command_, consumed);
+    if (status == resp::ParseStatus::NeedMore) {
+      return;
+    }
+    if (status == resp::ParseStatus::Error) {
+      resp::write_error(out_, command_.error);
+      stop_reading(CloseReason::kProtocolError);  // reply, then close, as Redis does
+      return;
+    }
+    // command_.args are views into in_, so the command runs before its bytes are consumed.
+    // A frame without arguments ("*0", a blank line) gets no reply, as in Redis.
+    if (!command_.args.empty()) {
+      cmd::execute(env_.table, command_.args, ctx);
+    }
+    in_.consume(consumed);
+    if (ctx.close_after_reply) {
+      stop_reading(CloseReason::kQuit);  // whatever the client sent after QUIT never runs
+      return;
+    }
+  }
+}
+
+// send() until the socket would block or the replies are all gone. MSG_NOSIGNAL turns writing to
+// a closed connection into an EPIPE error instead of a SIGPIPE that would kill the server.
+void Connection::flush() {
+  while (!out_.empty()) {
+    const std::span<const char> pending = out_.readable();
+    const ssize_t n = ::send(socket_.get(), pending.data(), pending.size(), MSG_NOSIGNAL);
+    if (n > 0) {
+      out_.consume(static_cast<std::size_t>(n));
+    } else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+      return;  // the kernel's send buffer is full: EPOLLOUT reports when there is room again
+    } else if (n < 0 && errno == EINTR) {
+      continue;
+    } else {
+      close_now(CloseReason::kIoError);  // EPIPE, ECONNRESET...: the client is gone
+      return;
+    }
+  }
+}
+
+void Connection::stop_reading(CloseReason reason) {
+  reading_ = false;
+  close_reason_ = reason;
+  in_.clear();
+}
+
+void Connection::close_now(CloseReason reason) {
+  stop_reading(reason);
+  out_.clear();
+}
+
+}  // namespace coreshard::server
