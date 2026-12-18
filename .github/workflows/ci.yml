@@ -2,7 +2,8 @@
 # smoke test from §7. Each job runs `cmake --workflow` on a preset, using the same Ubuntu 24.04
 # packages as the local WSL2 setup. The asan job also checks formatting; the asan and fuzz jobs
 # run clang-tidy; both sanitizer jobs prove their sanitizer still fires by arming the canaries in
-# tests/unit/sanitizer_canary_test.cpp.
+# tests/unit/sanitizer_canary_test.cpp. The release and asan jobs also run the integration tests
+# (tests/integration, spec M1) against the server they just built.
 name: CI
 
 on:
@@ -50,7 +51,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             cmake ninja-build gcc-13 g++-13 clang-18 libclang-rt-18-dev \
-            clang-format-18 clang-tidy-18 zlib1g-dev
+            clang-format-18 clang-tidy-18 zlib1g-dev python3-venv
           # The runner ships newer CMake and Ninja in /usr/local/bin. Put Ubuntu's packages
           # first so CI uses exactly the versions recorded in results/ENVIRONMENT.md.
           echo "/usr/bin" >> "$GITHUB_PATH"
@@ -85,6 +86,20 @@ jobs:
 
       - name: Show which binary was tested
         run: ./build/${{ matrix.preset }}/coreshard-server --version
+
+      - name: Integration tests (pytest + redis-py)
+        if: matrix.preset == 'release' || matrix.preset == 'asan'
+        run: |
+          # The pinned packages, in a fresh venv outside the checkout.
+          venv="${RUNNER_TEMP:-/tmp}/venv"
+          python3 -m venv "$venv"
+          "$venv/bin/pip" install --quiet --disable-pip-version-check \
+            -r tests/integration/requirements.txt
+          # Under asan, the server fixture's exit-code check turns a leak or a memory error in the
+          # server into a failed test: the "integration tests under asan" half of M1's definition
+          # of done.
+          CORESHARD_SERVER="build/${{ matrix.preset }}/coreshard-server" \
+            "$venv/bin/pytest" tests/integration -q
 
       - name: Static analysis (clang-tidy 18)
         if: matrix.preset == 'asan' || matrix.preset == 'fuzz'
