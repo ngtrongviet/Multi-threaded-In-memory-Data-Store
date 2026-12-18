@@ -10,5 +10,7 @@ inline constexpr std::string_view kVersion = "@PROJECT_VERSION@";
 inline constexpr std::string_view kBuildType = "@CMAKE_BUILD_TYPE@";
 inline constexpr std::string_view kCompiler = "@CMAKE_CXX_COMPILER_ID@ @CMAKE_CXX_COMPILER_VERSION@";
 inline constexpr std::string_view kSanitizer = "@CORESHARD_SANITIZER@";  // empty in normal builds
+// true only in the difftest's positive-control build (CMake option CORESHARD_PLANTED_BUG)
+inline constexpr bool kPlantedBug = @CORESHARD_PLANTED_BUG_CXX@;
 
 }  // namespace coreshard

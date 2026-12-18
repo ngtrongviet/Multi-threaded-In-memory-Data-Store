@@ -18,6 +18,7 @@
 #include "store/store.h"
 #include "util/ascii.h"
 #include "util/integer.h"
+#include "util/version.h"  // kPlantedBug
 
 namespace coreshard::cmd {
 namespace {
@@ -156,7 +157,8 @@ void add_to_integer(std::string_view key, std::int64_t delta, Context& ctx) {
   resp::write_integer(ctx.out, *sum);
 }
 
-void incr_command(Args args, Context& ctx) { add_to_integer(args[1], 1, ctx); }
+// kPlantedBug is false except in the difftest's positive-control build, where INCR adds 2.
+void incr_command(Args args, Context& ctx) { add_to_integer(args[1], kPlantedBug ? 2 : 1, ctx); }
 
 void decr_command(Args args, Context& ctx) { add_to_integer(args[1], -1, ctx); }
 

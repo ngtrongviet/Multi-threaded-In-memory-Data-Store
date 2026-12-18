@@ -35,6 +35,9 @@ std::string version_string() {
     line += ", ";
     line += kSanitizer;
   }
+  if constexpr (kPlantedBug) {
+    line += ", PLANTED BUG: INCR adds 2";  // so a planted build can't pass for a real one
+  }
   line += ')';
   return line;
 }
