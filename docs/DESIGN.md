@@ -6,7 +6,8 @@ this file records what was built, why, and what was learned along the way.
 | Milestone | State |
 | --- | --- |
 | M0: repo, toolchain, CI | done, tag `m0` |
-| M1: single-threaded RESP server | next |
+| M1: single-threaded RESP server | done, tag `m1` |
+| M2: differential testing against Redis | next |
 
 ## Code layout
 
@@ -46,7 +47,8 @@ this file records what was built, why, and what was learned along the way.
 
 - CI runs on every pull request and every push to `main`, on `ubuntu-24.04` with the same
   Ubuntu packages as the development machine: GCC 13 release, Clang 18 asan (plus clang-format
-  and clang-tidy), Clang 18 tsan.
+  and clang-tidy), Clang 18 tsan, and a 60 s libFuzzer smoke run of the RESP parser. The release
+  and asan jobs also run the integration tests against the server they built.
 - Sanitizer canaries (`tests/unit/sanitizer_canary_test.cpp`) are planted bugs that run only
   when armed. CI arms them and fails unless each sanitizer catches its bug, so a green sanitizer
   job proves the sanitizer was really on.
