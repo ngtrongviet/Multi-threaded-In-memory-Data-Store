@@ -1,0 +1,86 @@
+# Differential test (spec M2, §7): coreshard against real Redis on every push and pull request.
+# 20 seeds x 5,000 commands go to both servers and every reply must match (tests/diff). A positive
+# control then proves this job can fail: a build with a planted bug (INCR adds 2) must be caught
+# and minimised to at most 3 commands. Redis runs as a service container pinned to the version
+# installed locally (results/ENVIRONMENT.md).
+name: Difftest
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: difftest-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash  # explicit bash adds -o pipefail; the implicit default is plain `bash -e`
+
+jobs:
+  difftest:
+    name: Difftest vs Redis 8.12.2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      redis:
+        image: redis:8.12.2
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false  # nothing here pushes, so don't leave the token on disk
+
+      - name: Install the Ubuntu 24.04 toolchain used locally
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build gcc-13 g++-13 zlib1g-dev
+          echo "/usr/bin" >> "$GITHUB_PATH"  # Ubuntu's CMake and Ninja, as in ci.yml
+
+      - name: Restore fetched dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: build/release/_deps
+          key: deps-release-${{ hashFiles('cmake/deps.cmake') }}  # shared with ci.yml's release job
+
+      - name: Build coreshard-server (release preset)
+        run: |
+          cmake --preset release
+          cmake --build --preset release --target coreshard-server
+          ./build/release/coreshard-server --version
+
+      - name: Difftest, 20 seeds x 5,000 commands
+        run: python3 tests/diff/difftest.py --redis-port 6379 --seeds 0-19 --commands 5000
+
+      - name: A planted bug must be caught and minimised (positive control)
+        run: |
+          # Reconfigures the same build tree with INCR adding 2. This is the job's last step, so
+          # nothing after it uses the planted binary.
+          cmake -B build/release -DCORESHARD_PLANTED_BUG=ON
+          cmake --build build/release --target coreshard-server
+          ./build/release/coreshard-server --version | grep -F 'PLANTED BUG'
+          log="${RUNNER_TEMP:-/tmp}/planted.log"  # logs and repros go outside the checkout
+          if python3 tests/diff/difftest.py --redis-port 6379 --seeds 0 --commands 5000 \
+              --repro-dir "${RUNNER_TEMP:-/tmp}/repros" > "$log" 2>&1; then
+            cat "$log"
+            echo "::error::the difftest passed a server with a planted bug"
+            exit 1
+          fi
+          cat "$log"
+          if ! grep -Eq '^REPRO: [1-3] command' "$log"; then
+            echo "::error::the planted bug wasn't minimised to 3 commands or fewer"
+            exit 1
+          fi

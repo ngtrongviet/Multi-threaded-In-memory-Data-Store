@@ -21,6 +21,17 @@ include(warnings)
 include(sanitizers)  # before deps, so third-party code is instrumented too
 include(deps)
 
+# M2's positive control for the differential test: ON plants a deliberate bug (INCR adds 2) that
+# the difftest must catch. Only in a build directory of its own (build/planted): every preset
+# forces it OFF, and the server's --version line names the bug whenever it is ON.
+option(CORESHARD_PLANTED_BUG "Plant a bug (INCR adds 2) for the difftest's positive control" OFF)
+if(CORESHARD_PLANTED_BUG)
+  message(WARNING "CORESHARD_PLANTED_BUG is ON: this build's INCR adds 2")
+  set(CORESHARD_PLANTED_BUG_CXX true)
+else()
+  set(CORESHARD_PLANTED_BUG_CXX false)
+endif()
+
 # Build metadata, generated into the build tree (never the source tree).
 configure_file(src/util/version.h.in "${PROJECT_BINARY_DIR}/generated/util/version.h" @ONLY)
 

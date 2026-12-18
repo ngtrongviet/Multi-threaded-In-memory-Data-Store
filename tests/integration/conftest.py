@@ -16,6 +16,7 @@ import os
 import signal
 import socket
 import subprocess
+import sys
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,6 +26,8 @@ import redis
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 HOST = "127.0.0.1"  # the server listens on loopback only
+# The differential test's modules (tests/diff), for test_difftest.py and test_diff_repros.py.
+sys.path.insert(0, str(REPO_ROOT / "tests" / "diff"))
 
 
 @dataclass(frozen=True)
