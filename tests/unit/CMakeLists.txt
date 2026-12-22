@@ -15,7 +15,9 @@ add_executable(coreshard_tests
   resp_parser_test.cpp
   resp_writer_test.cpp
   sanitizer_canary_test.cpp
-  store_test.cpp)
+  server_test.cpp
+  store_test.cpp
+  striped_store_test.cpp)
 target_link_libraries(coreshard_tests PRIVATE coreshard_core GTest::gtest_main)
 coreshard_enable_warnings(coreshard_tests)
 
@@ -26,7 +28,10 @@ include(GoogleTest)
 # NO_PRETTY_VALUES keeps GoogleTest's own names for parameterised cases. Without it, CMake pastes
 # each printed parameter into the CTest name, and a struct prints as raw bytes, pointers included,
 # so the names changed on every run.
+# TIMEOUT: a deadlock (M3's threaded tests) fails its own test after two minutes instead of
+# hanging the whole CI job until the job's timeout.
 gtest_discover_tests(coreshard_tests
   DISCOVERY_MODE PRE_TEST
   NO_PRETTY_VALUES
-  TEST_FILTER "-SanitizerCanary.*")
+  TEST_FILTER "-SanitizerCanary.*"
+  PROPERTIES TIMEOUT 120)

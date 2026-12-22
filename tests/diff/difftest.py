@@ -4,6 +4,7 @@ of replies must match (spec M2).
     python3 tests/diff/difftest.py --seeds 0-199 --commands 5000      # 1M commands, one connection
     python3 tests/diff/difftest.py --concurrent 16 --commands 50000   # 16 connections x 50,000
     python3 tests/diff/difftest.py --redis-port 6379 --seeds 0-19     # a Redis already running (CI)
+    python3 tests/diff/difftest.py --seeds 0-19 --threads 4           # M3: coreshard on 4 threads
 
 It starts redis-server (--save '' --appendonly no) and coreshard-server on free ports, or uses the
 Redis that --redis-port names, and FLUSHALLs both before each seed. Replies must be equal, with
@@ -24,7 +25,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -140,10 +141,11 @@ class ManagedServer(Server):
         raise RuntimeError(f"{self.label}: no free port after 5 attempts")
 
 
-def start_coreshard(binary: str) -> ManagedServer:
+def start_coreshard(binary: str, args: Sequence[str] = ()) -> ManagedServer:
+    """coreshard-server on a free port; `args` are added to its command line (M3: --threads)."""
     return ManagedServer(
         "coreshard",
-        lambda port: [binary, "--port", str(port)],
+        lambda port: [binary, "--port", str(port), *args],
         lambda port: f" listening on {HOST}:{port}\n",  # main.cpp prints it once bound
     )
 
@@ -357,6 +359,8 @@ def main(argv: list[str] | None = None) -> int:
         metavar="N",
         help="N connections with disjoint keys, their batches interleaved",
     )
+    parser.add_argument("--mode", help="passed to coreshard-server, e.g. locked")
+    parser.add_argument("--threads", type=int, help="passed to coreshard-server")
     parser.add_argument(
         "--repro-dir",
         default="tests/diff/repros",
@@ -364,6 +368,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     seeds = parse_seeds(args.seeds)
+    extra = [] if args.mode is None else [f"--mode={args.mode}"]
+    extra += [] if args.threads is None else ["--threads", str(args.threads)]
 
     workdir = tempfile.mkdtemp(prefix="difftest-")
     servers: list[Server] = []
@@ -373,13 +379,13 @@ def main(argv: list[str] | None = None) -> int:
                 servers.append(Server("redis", args.redis_port))
             else:
                 servers.append(start_redis(args.redis_server, workdir))
-            servers.append(start_coreshard(str(from_repo_root(args.server))))
+            servers.append(start_coreshard(str(from_repo_root(args.server)), extra))
         except (OSError, RuntimeError) as error:
             print(f"SETUP FAILED: {error}", file=sys.stderr)
             return 2
         oracle, subject = servers
         print(f"oracle:  {oracle.version}")
-        print(f"subject: {subject.version}")
+        print(f"subject: {subject.version} {' '.join(extra)}".rstrip())
         if args.concurrent:
             print(f"seeds {args.seeds}: {args.concurrent} connections x {args.commands:,} commands")
         else:

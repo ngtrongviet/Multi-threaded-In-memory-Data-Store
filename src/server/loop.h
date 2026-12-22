@@ -1,18 +1,21 @@
-// The event loop (spec M1 task 4): one thread, one level-triggered epoll instance, a listening
-// socket, every client connection, and a signalfd for SIGINT and SIGTERM.
+// The event loop (spec M1 task 4): one thread, one level-triggered epoll instance, one listening
+// socket and the connections it accepted. In locked mode (spec M3) the server runs N of them on N
+// threads, each with its own listening socket on the same port (SO_REUSEPORT), all sharing one
+// striped store.
 #pragma once
 
-#include <signal.h>
-
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <stop_token>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 #include "cmd/table.h"
 #include "server/conn.h"
-#include "store/store.h"
+#include "store/striped_store.h"
 #include "util/clock.h"
 #include "util/fd.h"
 
@@ -23,35 +26,26 @@ namespace coreshard::server {
 // runs on the same host.
 inline constexpr std::string_view kListenAddress = "127.0.0.1";
 
-// SIGINT and SIGTERM as a readable file descriptor. Construction blocks both signals for the
-// calling thread, so they wait for the descriptor instead of killing the process; destruction
-// discards any still queued and restores the previous signal mask. As a class of its own, it
-// also restores the mask when an EventLoop constructor throws after creating it.
-class StopSignals {
- public:
-  StopSignals();
-  ~StopSignals();
-  StopSignals(const StopSignals&) = delete;
-  StopSignals& operator=(const StopSignals&) = delete;
-  StopSignals(StopSignals&&) = delete;
-  StopSignals& operator=(StopSignals&&) = delete;
-
-  [[nodiscard]] int fd() const noexcept { return fd_.get(); }
-
-  // The number of the next queued signal, or 0 if none is queued.
-  [[nodiscard]] int take() const noexcept;
-
- private:
-  sigset_t previous_{};
-  UniqueFd fd_;
+// Which listening sockets to open. A struct, not two parameters: a port and a count are both
+// integers, and listen_reuseport(4, 7379) would compile (clang-tidy's
+// bugprone-easily-swappable-parameters). Designated initializers name each one at the call site.
+struct ListenSpec {
+  std::uint16_t port = 0;  // 0: any free port, which tests use
+  std::size_t count = 1;
 };
+
+// spec.count listening sockets on 127.0.0.1:spec.port, non-blocking, backlog 4096, all with
+// SO_REUSEPORT so the kernel spreads new connections across them (spec M3 task 1). Throws
+// std::system_error if the port is taken, by any process.
+[[nodiscard]] std::vector<UniqueFd> listen_reuseport(const ListenSpec& spec);
+
+// The port a bound socket listens on.
+[[nodiscard]] std::uint16_t local_port(const UniqueFd& socket);
 
 class EventLoop {
  public:
-  // Listens on 127.0.0.1:`port` with SO_REUSEADDR and a backlog of 4096; port 0 asks the kernel
-  // for any free port, which tests use. Throws std::system_error if that fails, for example when
-  // another process holds the port.
-  EventLoop(const cmd::CommandTable& table, store::Store& store, std::uint16_t port,
+  // Serves the clients that connect to `listener` (one of listen_reuseport()'s sockets).
+  EventLoop(const cmd::CommandTable& table, store::StripedStore& store, UniqueFd listener,
             ConnectionLimits limits = {});
   EventLoop(const EventLoop&) = delete;
   EventLoop& operator=(const EventLoop&) = delete;
@@ -59,18 +53,26 @@ class EventLoop {
   EventLoop& operator=(EventLoop&&) = delete;
   ~EventLoop() = default;  // members close every connection, the listener and the epoll fd
 
-  // The port actually listened on.
+  // The port this loop's listener is bound to.
   [[nodiscard]] std::uint16_t port() const noexcept { return port_; }
 
-  // Serves clients until SIGINT or SIGTERM arrives, then returns that signal's number.
-  int run();
+  // Serves clients until request_stop() is called, or `stop` is triggered (a std::jthread's own
+  // stop token, so destroying the thread stops the loop it runs).
+  void run(std::stop_token stop = {});
+
+  // Makes run() return after the iteration in progress. Safe from any thread: it sets a flag and
+  // writes the loop's eventfd, which wakes the loop from epoll_wait.
+  void request_stop() noexcept;
+  [[nodiscard]] bool stop_requested() const noexcept {
+    return stop_requested_.load(std::memory_order_acquire);
+  }
 
   // One iteration: waits up to `timeout_ms` (-1: no limit) for events, then handles them all.
   // run() repeats it; tests call it directly to interleave client and server steps.
   void run_once(int timeout_ms);
 
-  // The signal that stopped the loop, or 0 while none has arrived.
-  [[nodiscard]] int stop_signal() const noexcept { return stop_signal_; }
+  // The two below read state that only the loop's own thread changes: call them from that
+  // thread, or once run() has returned.
   [[nodiscard]] std::size_t connection_count() const noexcept { return connections_.size(); }
   // False while accepting is paused because the process ran out of file descriptors.
   [[nodiscard]] bool accepting() const noexcept { return accepting_; }
@@ -90,9 +92,9 @@ class EventLoop {
   void serve(ConnectionMap::iterator it, std::uint32_t events);
   void set_accepting(bool on);
 
-  StopSignals signals_;  // first: blocked before anything else exists, restored last
   UniqueFd epoll_;
   UniqueFd listener_;
+  UniqueFd wake_;  // an eventfd: request_stop() writes it so epoll_wait returns
   std::uint16_t port_ = 0;
   RealClock clock_;
   CommandEnv env_;
@@ -100,7 +102,7 @@ class EventLoop {
   ConnectionMap connections_;  // by id, never by fd
   std::uint64_t next_id_ = 1;
   bool accepting_ = true;
-  int stop_signal_ = 0;
+  std::atomic<bool> stop_requested_{false};
 };
 
 }  // namespace coreshard::server

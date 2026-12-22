@@ -9,16 +9,20 @@
 #include <string_view>
 #include <unordered_map>
 
-#include "store/store.h"
+#include "store/keyspace.h"
 #include "util/ascii.h"
 #include "util/buffer.h"
 #include "util/clock.h"
+
+namespace coreshard::store {
+class StripedStore;
+}  // namespace coreshard::store
 
 namespace coreshard::cmd {
 
 // What a handler may touch while it runs one command.
 struct Context {
-  store::Store& store;             // the keyspace
+  store::Keyspace& store;          // the keys this command may touch, already locked for it
   const Clock& clock;              // handlers read now_ms() once and use that instant throughout
   Buffer& out;                     // the reply goes here
   bool close_after_reply = false;  // set by QUIT: send what is buffered, then close
@@ -33,8 +37,8 @@ using Args = std::span<const std::string_view>;
 using Handler = void (*)(Args args, Context& ctx);
 
 // What a command touches, combined with |. Every command has exactly one of kWrite, kReadonly
-// and kAdmin; kMultikey may be added. M1 only records them; M3 and M4 act on them. A command that
-// takes no key yet reads or writes (DBSIZE, FLUSHALL) concerns the whole keyspace.
+// and kAdmin; kMultikey may be added. M3 locks by them and M4 routes by them. A command that takes
+// no key yet reads or writes (DBSIZE, FLUSHALL) concerns the whole keyspace.
 using Flags = std::uint32_t;
 inline constexpr Flags kWrite = 1U << 0;     // may change the keyspace
 inline constexpr Flags kReadonly = 1U << 1;  // reads the keyspace and never changes it
@@ -52,6 +56,12 @@ struct CommandSpec {
   Handler handler = nullptr;
 };
 
+// True for a command that reads or writes the keyspace without naming a key (DBSIZE, FLUSHALL):
+// it concerns every key, so M3 locks every stripe for it and M4 sends it to every shard.
+[[nodiscard]] constexpr bool concerns_whole_keyspace(const CommandSpec& spec) noexcept {
+  return (spec.flags & (kWrite | kReadonly)) != 0 && spec.first_key == 0;
+}
+
 // True if a call with `argc` arguments, the name included, satisfies spec.arity.
 [[nodiscard]] constexpr bool arity_matches(const CommandSpec& spec, std::size_t argc) noexcept {
   if (spec.arity >= 0) {
@@ -62,8 +72,7 @@ struct CommandSpec {
 
 // Calls visit(i) for every index i of a call's arguments that holds a key: first_key, then each
 // key_step-th index up to last_key. Commands without keys visit nothing. `argc` is the call's
-// argument count and must have passed arity_matches(). M1 uses it only in tests; M3 locks and M4
-// routes by these indexes.
+// argument count and must have passed arity_matches(). M3 locks and M4 routes by these indexes.
 template <typename Visit>
 void for_each_key_index(const CommandSpec& spec, std::size_t argc, Visit visit) {
   if (spec.first_key <= 0 || spec.last_key == 0 || spec.key_step <= 0) {
@@ -128,10 +137,14 @@ void add_string_commands(CommandTable& table);  // strings.cpp
 void add_key_commands(CommandTable& table);     // keys.cpp
 void add_admin_commands(CommandTable& table);   // admin.cpp
 
-// Runs one parsed command: finds it by name, checks its argument count, calls its handler. An
-// unknown name or a wrong count gets Redis's error reply instead. `args` must not be empty: the
-// connection skips commands without arguments, as Redis does.
-void execute(const CommandTable& table, Args args, Context& ctx);
+// Runs one parsed command against the keyspace that every thread shares (locked mode, spec M3):
+// finds it by name, checks its argument count, locks the stripes its keys are in (every stripe if
+// it concerns the whole keyspace, none if it takes no key), calls its handler, unlocks. An unknown
+// name or a wrong count gets Redis's error reply instead, with no lock taken. `args` must not be
+// empty: the connection skips commands without arguments, as Redis does. Returns true if the
+// command asked for the connection to close after this reply (QUIT).
+bool execute(const CommandTable& table, Args args, store::StripedStore& store, const Clock& clock,
+             Buffer& out);
 
 // Error replies that several command files share, worded as Redis words them. M2's difftest
 // compares only an error's first word, but clients and people read the rest.

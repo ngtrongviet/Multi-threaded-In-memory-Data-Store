@@ -5,6 +5,7 @@
 #include <initializer_list>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -35,6 +36,65 @@ TEST(ParseOptions, DefaultsToPort7379AndPrintsNothing) {
   EXPECT_EQ(o.out, "");
   EXPECT_EQ(o.err, "");
 }
+
+TEST(ParseOptions, DefaultsToOneUnpinnedLockedThread) {
+  const Outcome o = ParseArgs({});
+  ASSERT_TRUE(std::holds_alternative<Options>(o.result)) << o.err;
+  const auto& options = std::get<Options>(o.result);
+  EXPECT_EQ(options.mode, Mode::kLocked);
+  EXPECT_EQ(options.threads, 1U);
+  EXPECT_TRUE(options.cpus.empty());
+}
+
+// The spec's own command line for M3 (tasks 1 and 2).
+TEST(ParseOptions, ReadsModeThreadsAndCpus) {
+  const Outcome o = ParseArgs({"--mode=locked", "--threads", "4", "--cpus", "0,2,4,6"});
+  ASSERT_TRUE(std::holds_alternative<Options>(o.result)) << o.err;
+  const auto& options = std::get<Options>(o.result);
+  EXPECT_EQ(options.mode, Mode::kLocked);
+  EXPECT_EQ(options.threads, 4U);
+  EXPECT_EQ(options.cpus, (std::vector<int>{0, 2, 4, 6}));
+  EXPECT_EQ(mode_name(options.mode), "locked");
+}
+
+TEST(ParseOptions, ChecksTheCpuCountAgainstThreadsGivenAfterIt) {
+  const Outcome o = ParseArgs({"--cpus", "3,1", "--threads", "2"});
+  ASSERT_TRUE(std::holds_alternative<Options>(o.result)) << o.err;
+  EXPECT_EQ(std::get<Options>(o.result).cpus, (std::vector<int>{3, 1}));
+}
+
+// Each refused command line must fail with a non-zero exit code and an error naming `option`.
+struct Refused {
+  std::vector<const char*> args;
+  std::string_view option;
+};
+
+class RejectsThreadingOption : public ::testing::TestWithParam<Refused> {};
+
+TEST_P(RejectsThreadingOption, WithNonZeroExitCodeAndAnErrorNamingTheOption) {
+  std::vector<const char*> argv{"coreshard-server"};
+  argv.insert(argv.end(), GetParam().args.begin(), GetParam().args.end());
+  std::ostringstream out;
+  std::ostringstream err;
+  const ParseResult result = parse_options(argv, out, err);
+  ASSERT_TRUE(std::holds_alternative<ExitCode>(result)) << "accepted: " << GetParam().option;
+  EXPECT_NE(std::get<ExitCode>(result).value, 0);
+  EXPECT_NE(err.str().find(GetParam().option), std::string::npos) << err.str();
+  EXPECT_EQ(out.str(), "");
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    BadValues, RejectsThreadingOption,
+    ::testing::Values(Refused{{"--mode", "sn"}, "--mode"},  // M4 adds it
+                      Refused{{"--mode", "LOCKED"}, "--mode"}, Refused{{"--mode", ""}, "--mode"},
+                      Refused{{"--threads", "0"}, "--threads"},
+                      Refused{{"--threads", "257"}, "--threads"},
+                      Refused{{"--threads", "-1"}, "--threads"},
+                      Refused{{"--threads", "four"}, "--threads"},
+                      Refused{{"--cpus", "-1"}, "--cpus"}, Refused{{"--cpus", "1024"}, "--cpus"},
+                      Refused{{"--cpus", "0,x"}, "--cpus"},
+                      Refused{{"--threads", "4", "--cpus", "0,2"}, "--cpus"},
+                      Refused{{"--cpus", "0,1"}, "--cpus"}));  // two CPUs, one thread
 
 TEST(ParseOptions, ReadsPortAsSeparateArgument) {
   const Outcome o = ParseArgs({"--port", "6380"});
@@ -100,6 +160,13 @@ TEST(ParseOptions, HelpExitsZeroAndDocumentsPortWithItsDefault) {
   EXPECT_EQ(std::get<ExitCode>(o.result).value, 0);
   EXPECT_NE(o.out.find("--port"), std::string::npos) << o.out;
   EXPECT_NE(o.out.find("7379"), std::string::npos) << o.out;
+}
+
+TEST(ParseOptions, HelpDocumentsTheThreadingOptions) {
+  const Outcome o = ParseArgs({"--help"});
+  for (const char* option : {"--mode", "--threads", "--cpus", "locked"}) {
+    EXPECT_NE(o.out.find(option), std::string::npos) << option << " in:\n" << o.out;
+  }
 }
 
 TEST(VersionString, NamesTheBinaryAndItsBuild) {

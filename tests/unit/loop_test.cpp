@@ -1,10 +1,10 @@
 // EventLoop over real TCP on 127.0.0.1, in one thread: the test acts as the clients and calls
-// run_once() between their steps, so every interleaving is deterministic.
+// run_once() between their steps, so every interleaving is deterministic. The last tests run the
+// loop on a thread of its own and stop it from outside, as the server does (spec M3).
 #include "server/loop.h"
 
 #include <gtest/gtest.h>
 #include <netinet/in.h>
-#include <signal.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/types.h>
@@ -14,19 +14,24 @@
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
+#include <utility>
 #include <vector>
 
 #include "cmd/table.h"
-#include "store/store.h"
+#include "store/striped_store.h"
 #include "util/fd.h"
 
 namespace {
 
 using coreshard::UniqueFd;
 using coreshard::server::EventLoop;
+using coreshard::server::listen_reuseport;
+using coreshard::server::local_port;
 
 // A blocking TCP client. connect() succeeds as soon as the kernel has queued the connection in
 // the listen backlog, before the loop accepts it.
@@ -81,20 +86,35 @@ std::string exchange(EventLoop& loop, const UniqueFd& client, std::string_view r
   return reply;
 }
 
-bool stop_signals_blocked() {
-  sigset_t current;
-  EXPECT_EQ(::pthread_sigmask(SIG_BLOCK, nullptr, &current), 0);
-  return sigismember(&current, SIGINT) == 1 && sigismember(&current, SIGTERM) == 1;
+// Receives exactly `size` bytes, blocking: for clients of a loop that runs on another thread.
+std::string receive_exactly(const UniqueFd& client, std::size_t size) {
+  std::string bytes(size, '\0');
+  std::size_t got = 0;
+  while (got < size) {
+    const ssize_t n = ::recv(client.get(), bytes.data() + got, size - got, 0);
+    if (n <= 0) {
+      ADD_FAILURE() << "the server closed the connection or failed after " << got << " bytes";
+      break;
+    }
+    got += static_cast<std::size_t>(n);
+  }
+  bytes.resize(got);
+  return bytes;
 }
 
 class EventLoopTest : public ::testing::Test {
  protected:
+  // A listening socket on a free port, as the server gives each loop.
+  static UniqueFd listener() {
+    return std::move(listen_reuseport({.port = 0, .count = 1}).front());
+  }
+
   coreshard::cmd::CommandTable table_ = coreshard::cmd::make_command_table();
-  coreshard::store::Store store_;
+  coreshard::store::StripedStore store_{64};
 };
 
 TEST_F(EventLoopTest, ServesATcpClient) {
-  EventLoop loop(table_, store_, 0);
+  EventLoop loop(table_, store_, listener());
   EXPECT_NE(loop.port(), 0);
   const UniqueFd client = connect_to(loop.port());
   EXPECT_EQ(exchange(loop, client, "PING\r\n", 7), "+PONG\r\n");
@@ -103,7 +123,7 @@ TEST_F(EventLoopTest, ServesATcpClient) {
 }
 
 TEST_F(EventLoopTest, KeepsClientsApart) {
-  EventLoop loop(table_, store_, 0);
+  EventLoop loop(table_, store_, listener());
   std::vector<UniqueFd> clients;
   clients.reserve(20);
   for (int i = 0; i < 20; ++i) {
@@ -117,7 +137,7 @@ TEST_F(EventLoopTest, KeepsClientsApart) {
 }
 
 TEST_F(EventLoopTest, ClosesTheConnectionWhenTheClientCloses) {
-  EventLoop loop(table_, store_, 0);
+  EventLoop loop(table_, store_, listener());
   UniqueFd client = connect_to(loop.port());
   EXPECT_EQ(exchange(loop, client, "PING\r\n", 7), "+PONG\r\n");
   client.reset();
@@ -125,7 +145,7 @@ TEST_F(EventLoopTest, ClosesTheConnectionWhenTheClientCloses) {
 }
 
 TEST_F(EventLoopTest, QuitEndsTheConnection) {
-  EventLoop loop(table_, store_, 0);
+  EventLoop loop(table_, store_, listener());
   const UniqueFd client = connect_to(loop.port());
   EXPECT_EQ(exchange(loop, client, "QUIT\r\n", 5), "+OK\r\n");
   EXPECT_TRUE(run_until(loop, [&] { return loop.connection_count() == 0; }));
@@ -136,7 +156,7 @@ TEST_F(EventLoopTest, QuitEndsTheConnection) {
 // Spec integration case, at the unit level: a client that disconnects mid-pipeline leaves the
 // server serving everyone else.
 TEST_F(EventLoopTest, SurvivesAClientThatLeavesMidPipeline) {
-  EventLoop loop(table_, store_, 0);
+  EventLoop loop(table_, store_, listener());
   UniqueFd leaver = connect_to(loop.port());
   std::string pipeline;
   for (int i = 0; i < 1000; ++i) {
@@ -149,37 +169,40 @@ TEST_F(EventLoopTest, SurvivesAClientThatLeavesMidPipeline) {
   EXPECT_EQ(exchange(loop, other, "PING\r\n", 7), "+PONG\r\n");
 }
 
-// Spec M1 task 4: shut down cleanly on SIGINT/SIGTERM via signalfd.
-TEST_F(EventLoopTest, StopsOnSigtermOrSigint) {
-  for (const int number : {SIGTERM, SIGINT}) {
-    EventLoop loop(table_, store_, 0);
-    ASSERT_EQ(::raise(number), 0);  // blocked, so it waits for the loop's signalfd
-    EXPECT_EQ(loop.run(), number);
+// Spec M3 task 1: every loop gets its own listening socket on one shared port.
+TEST(ListenReuseport, OpensSocketsThatShareOnePort) {
+  const std::vector<UniqueFd> sockets = listen_reuseport({.port = 0, .count = 4});
+  ASSERT_EQ(sockets.size(), 4U);
+  const std::uint16_t port = local_port(sockets.front());
+  EXPECT_NE(port, 0);
+  for (const UniqueFd& socket : sockets) {
+    EXPECT_EQ(local_port(socket), port);
   }
 }
 
-TEST_F(EventLoopTest, BlocksStopSignalsOnlyWhileItExists) {
-  EXPECT_FALSE(stop_signals_blocked());
-  {
-    const EventLoop loop(table_, store_, 0);
-    EXPECT_TRUE(stop_signals_blocked());
-  }
-  EXPECT_FALSE(stop_signals_blocked());
-}
+// SO_REUSEPORT would let a second server of the same user join a port silently and take a share
+// of its clients. The probe bind without it keeps M1's "Address already in use" for both kinds of
+// holder: another coreshard (SO_REUSEPORT) and any other program (a plain socket).
+TEST(ListenReuseport, ReportsAPortThatIsTaken) {
+  const std::vector<UniqueFd> coreshard_holder = listen_reuseport({.port = 0, .count = 1});
+  UniqueFd plain_holder(::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0));
+  sockaddr_in address{};
+  address.sin_family = AF_INET;
+  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  ASSERT_EQ(::bind(plain_holder.get(), reinterpret_cast<const sockaddr*>(&address), sizeof address),
+            0);
+  ASSERT_EQ(::listen(plain_holder.get(), 1), 0);
 
-TEST_F(EventLoopTest, ReportsAPortThatIsTaken) {
-  {
-    const EventLoop first(table_, store_, 0);
+  for (const std::uint16_t port :
+       {local_port(coreshard_holder.front()), local_port(plain_holder)}) {
     try {
-      const EventLoop second(table_, store_, first.port());
-      ADD_FAILURE() << "a second loop listened on port " << first.port();
+      const std::vector<UniqueFd> second = listen_reuseport({.port = port, .count = 2});
+      ADD_FAILURE() << "listened on port " << port << ", which was taken";
     } catch (const std::system_error& e) {
-      EXPECT_EQ(e.code(), std::errc::address_in_use);
+      EXPECT_EQ(e.code(), std::errc::address_in_use) << port;
       EXPECT_NE(std::string(e.what()).find("bind 127.0.0.1:"), std::string::npos) << e.what();
     }
   }
-  // The failed constructor undid its own blocking; the first loop's destructor undid the rest.
-  EXPECT_FALSE(stop_signals_blocked());
 }
 
 // Restores RLIMIT_NOFILE when the test ends, however it ends.
@@ -210,7 +233,7 @@ class FileLimitGuard {
 // level-triggered epoll the loop must stop watching the listener, or it would wake up for it in a
 // busy loop; once a connection closes, it accepts again.
 TEST_F(EventLoopTest, PausesAcceptingWhileOutOfFileDescriptors) {
-  EventLoop loop(table_, store_, 0);
+  EventLoop loop(table_, store_, listener());
   UniqueFd first = connect_to(loop.port());
   const UniqueFd second = connect_to(loop.port());  // both wait in the backlog
   {
@@ -222,6 +245,29 @@ TEST_F(EventLoopTest, PausesAcceptingWhileOutOfFileDescriptors) {
     EXPECT_TRUE(run_until(loop, [&] { return loop.accepting() && loop.connection_count() == 1; }));
   }
   EXPECT_EQ(exchange(loop, second, "PING\r\n", 7), "+PONG\r\n");
+}
+
+// The server stops each loop from its main thread: request_stop() must wake a loop that is
+// blocked in epoll_wait with no timeout, and run() must then return.
+TEST_F(EventLoopTest, RequestStopEndsRunFromAnotherThread) {
+  EventLoop loop(table_, store_, listener());
+  std::thread runner([&loop] { loop.run(); });
+  const UniqueFd client = connect_to(loop.port());
+  send_all(client, "PING\r\n");
+  EXPECT_EQ(receive_exactly(client, 7), "+PONG\r\n");  // the loop is running and idle again
+  loop.request_stop();
+  runner.join();
+  EXPECT_TRUE(loop.stop_requested());
+}
+
+// A std::jthread's destructor asks its thread to stop; run() turns that into request_stop(), so
+// destroying the thread can't hang waiting for a loop that never ends.
+TEST_F(EventLoopTest, StopsWhenItsJthreadIsDestroyed) {
+  EventLoop loop(table_, store_, listener());
+  {
+    const std::jthread runner([&loop](std::stop_token stop) { loop.run(std::move(stop)); });
+  }  // request_stop() and join()
+  EXPECT_TRUE(loop.stop_requested());
 }
 
 }  // namespace

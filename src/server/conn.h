@@ -7,18 +7,19 @@
 
 #include "cmd/table.h"
 #include "resp/parser.h"
-#include "store/store.h"
+#include "store/striped_store.h"
 #include "util/buffer.h"
 #include "util/clock.h"
 #include "util/fd.h"
 
 namespace coreshard::server {
 
-// What a connection needs to run commands. One event loop's connections all share one.
+// What a connection needs to run commands. One event loop's connections all share one; in locked
+// mode every loop's CommandEnv names the same striped store.
 struct CommandEnv {
   const cmd::CommandTable& table;
-  store::Store& store;
-  const Clock& clock;
+  store::StripedStore& store;
+  const Clock& clock;  // the loop's own: read once per iteration
 };
 
 // Bounds on what one client can make the server hold or do.

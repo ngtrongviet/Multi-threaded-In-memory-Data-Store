@@ -1,17 +1,36 @@
 // Command-line surface of coreshard-server: what it accepts and how it identifies itself.
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <iosfwd>
 #include <span>
 #include <string>
+#include <string_view>
 #include <variant>
+#include <vector>
 
 namespace coreshard::server {
 
-// Everything the server can be told on its command line. M3 adds --threads, --mode and --cpus.
+// How the threads share the keys (--mode). M3 builds the striped-lock design; M4 adds
+// shared-nothing ("sn") next to it, so the two are measured on the same code.
+enum class Mode : std::uint8_t {
+  kLocked,  // every thread serves any key, from one table split into mutex-protected stripes
+};
+
+// Every mode, in the order --help lists them.
+inline constexpr std::array kModes{Mode::kLocked};
+
+// The name --mode accepts for `mode`, e.g. "locked".
+[[nodiscard]] std::string_view mode_name(Mode mode) noexcept;
+
+// Everything the server can be told on its command line.
 struct Options {
   std::uint16_t port = 7379;
+  Mode mode = Mode::kLocked;
+  std::size_t threads = 1;  // event-loop threads (spec M3 task 1)
+  std::vector<int> cpus;    // empty: no pinning; otherwise one CPU per thread (spec M3 task 2)
 };
 
 // Parsing ended the program's work instead: --help or --version was handled, or the arguments

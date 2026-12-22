@@ -2,9 +2,8 @@
 
 #include <netinet/in.h>
 #include <netinet/tcp.h>
-#include <signal.h>
 #include <sys/epoll.h>
-#include <sys/signalfd.h>
+#include <sys/eventfd.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -15,9 +14,11 @@
 #include <cstdint>
 #include <limits>
 #include <span>
+#include <stop_token>
 #include <string>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 #include "server/conn.h"
 #include "util/fd.h"
@@ -30,18 +31,10 @@ constexpr std::size_t kMaxEventsPerWait = 256;
 
 // Keys in epoll_event.data. Connections are keyed by their ids, which count up from 1.
 constexpr std::uint64_t kListenerKey = std::numeric_limits<std::uint64_t>::max();
-constexpr std::uint64_t kSignalKey = kListenerKey - 1;
+constexpr std::uint64_t kWakeKey = kListenerKey - 1;
 
 [[noreturn]] void throw_errno(const std::string& what) {
   throw std::system_error(errno, std::generic_category(), what);
-}
-
-sigset_t stop_signal_set() {
-  sigset_t set;
-  sigemptyset(&set);
-  sigaddset(&set, SIGINT);
-  sigaddset(&set, SIGTERM);
-  return set;
 }
 
 UniqueFd make_epoll() {
@@ -52,8 +45,16 @@ UniqueFd make_epoll() {
   return epoll;
 }
 
-// A non-blocking TCP socket listening on 127.0.0.1:port.
-UniqueFd listen_on(std::uint16_t port) {
+UniqueFd make_eventfd() {
+  UniqueFd fd(::eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC));
+  if (!fd.valid()) {
+    throw_errno("eventfd");
+  }
+  return fd;
+}
+
+// A non-blocking TCP socket bound to 127.0.0.1:port, not yet listening.
+UniqueFd bind_to(std::uint16_t port, bool reuse_port) {
   UniqueFd socket(::socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0));
   if (!socket.valid()) {
     throw_errno("socket");
@@ -64,6 +65,9 @@ UniqueFd listen_on(std::uint16_t port) {
   if (::setsockopt(socket.get(), SOL_SOCKET, SO_REUSEADDR, &on, sizeof on) != 0) {
     throw_errno("setsockopt(SO_REUSEADDR)");
   }
+  if (reuse_port && ::setsockopt(socket.get(), SOL_SOCKET, SO_REUSEPORT, &on, sizeof on) != 0) {
+    throw_errno("setsockopt(SO_REUSEPORT)");
+  }
   sockaddr_in address{};
   address.sin_family = AF_INET;
   address.sin_port = htons(port);
@@ -71,19 +75,7 @@ UniqueFd listen_on(std::uint16_t port) {
   if (::bind(socket.get(), reinterpret_cast<const sockaddr*>(&address), sizeof address) != 0) {
     throw_errno("bind " + std::string(kListenAddress) + ":" + std::to_string(port));
   }
-  if (::listen(socket.get(), kBacklog) != 0) {
-    throw_errno("listen");
-  }
   return socket;
-}
-
-std::uint16_t local_port(const UniqueFd& socket) {
-  sockaddr_in address{};
-  socklen_t length = sizeof address;
-  if (::getsockname(socket.get(), reinterpret_cast<sockaddr*>(&address), &length) != 0) {
-    throw_errno("getsockname");
-  }
-  return ntohs(address.sin_port);
 }
 
 // What epoll should report for one descriptor, and the key its events come back tagged with.
@@ -111,53 +103,64 @@ bool epoll_modify(const UniqueFd& epoll, int fd, Interest interest) {
 
 }  // namespace
 
-StopSignals::StopSignals() {
-  const sigset_t set = stop_signal_set();
-  // The signal mask belongs to the thread; pthread_sigmask is the call that says so (the result
-  // of sigprocmask is unspecified once a process has threads, as it will from M3 on).
-  if (const int error = ::pthread_sigmask(SIG_BLOCK, &set, &previous_); error != 0) {
-    throw std::system_error(error, std::generic_category(), "pthread_sigmask");
+std::vector<UniqueFd> listen_reuseport(const ListenSpec& spec) {
+  std::uint16_t port = spec.port;
+  if (port != 0) {
+    // SO_REUSEPORT lets any process of the same user join a port that is already listening and
+    // take a share of its connections. A first bind without it fails if anyone holds the port, so
+    // a second server (or a test racing for a "free" port) still gets "Address already in use".
+    bind_to(port, /*reuse_port=*/false);  // the probe closes again at once
   }
-  fd_.reset(::signalfd(-1, &set, SFD_NONBLOCK | SFD_CLOEXEC));
-  if (!fd_.valid()) {
-    const int error = errno;
-    ::pthread_sigmask(SIG_SETMASK, &previous_, nullptr);  // no destructor runs if we throw
-    throw std::system_error(error, std::generic_category(), "signalfd");
+  std::vector<UniqueFd> sockets;
+  sockets.reserve(spec.count);
+  for (std::size_t i = 0; i < spec.count; ++i) {
+    UniqueFd socket = bind_to(port, /*reuse_port=*/true);
+    if (::listen(socket.get(), kBacklog) != 0) {
+      throw_errno("listen");
+    }
+    port = local_port(socket);  // after a port-0 bind, the rest join the port it was given
+    sockets.push_back(std::move(socket));
   }
+  return sockets;
 }
 
-StopSignals::~StopSignals() {
-  while (take() != 0) {
-    // A signal still queued here would be delivered the moment it is unblocked, and its default
-    // action ends the process. The loop is going away anyway, so drop it.
+std::uint16_t local_port(const UniqueFd& socket) {
+  sockaddr_in address{};
+  socklen_t length = sizeof address;
+  if (::getsockname(socket.get(), reinterpret_cast<sockaddr*>(&address), &length) != 0) {
+    throw_errno("getsockname");
   }
-  ::pthread_sigmask(SIG_SETMASK, &previous_, nullptr);
+  return ntohs(address.sin_port);
 }
 
-int StopSignals::take() const noexcept {
-  signalfd_siginfo info{};
-  const ssize_t n = ::read(fd_.get(), &info, sizeof info);
-  return n == static_cast<ssize_t>(sizeof info) ? static_cast<int>(info.ssi_signo) : 0;
-}
-
-EventLoop::EventLoop(const cmd::CommandTable& table, store::Store& store, std::uint16_t port,
+EventLoop::EventLoop(const cmd::CommandTable& table, store::StripedStore& store, UniqueFd listener,
                      ConnectionLimits limits)
     : epoll_(make_epoll()),
-      listener_(listen_on(port)),
+      listener_(std::move(listener)),
+      wake_(make_eventfd()),
       port_(local_port(listener_)),
       env_{.table = table, .store = store, .clock = clock_},
       limits_(limits) {
   if (!epoll_add(epoll_, listener_.get(), {.key = kListenerKey, .events = EPOLLIN}) ||
-      !epoll_add(epoll_, signals_.fd(), {.key = kSignalKey, .events = EPOLLIN})) {
+      !epoll_add(epoll_, wake_.get(), {.key = kWakeKey, .events = EPOLLIN})) {
     throw_errno("epoll_ctl");
   }
 }
 
-int EventLoop::run() {
-  while (stop_signal_ == 0) {
+void EventLoop::run(std::stop_token stop) {
+  // A std::jthread being destroyed (an exception during startup, say) triggers its stop token;
+  // this turns that into request_stop(), so joining the thread can't wait forever.
+  const std::stop_callback on_stop(std::move(stop), [this]() noexcept { request_stop(); });
+  while (!stop_requested()) {
     run_once(-1);
   }
-  return stop_signal_;
+}
+
+void EventLoop::request_stop() noexcept {
+  stop_requested_.store(true, std::memory_order_release);
+  const std::uint64_t one = 1;
+  // write() could only fail if the counter overflowed, and every iteration that sees it resets it.
+  [[maybe_unused]] const ssize_t written = ::write(wake_.get(), &one, sizeof one);
 }
 
 void EventLoop::run_once(int timeout_ms) {
@@ -175,10 +178,9 @@ void EventLoop::run_once(int timeout_ms) {
     const std::uint64_t key = event.data.u64;
     if (key == kListenerKey) {
       accept_connections();
-    } else if (key == kSignalKey) {
-      if (const int number = signals_.take(); number != 0 && stop_signal_ == 0) {
-        stop_signal_ = number;
-      }
+    } else if (key == kWakeKey) {
+      std::uint64_t count = 0;  // reset the eventfd; run() checks stop_requested() next
+      [[maybe_unused]] const ssize_t got = ::read(wake_.get(), &count, sizeof count);
     } else if (const auto it = connections_.find(key); it != connections_.end()) {
       serve(it, event.events);
     }

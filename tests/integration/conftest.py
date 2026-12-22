@@ -7,12 +7,15 @@ that ran the server fails and shows the sanitizer's report.
 
 The binary under test is build/release/coreshard-server unless CORESHARD_SERVER names another,
 e.g. CORESHARD_SERVER=build/asan/coreshard-server for the definition of done ("unit and
-integration tests are green under the asan preset").
+integration tests are green under the asan preset"). CORESHARD_SERVER_ARGS adds arguments to
+every server the tests start, e.g. CORESHARD_SERVER_ARGS="--mode=locked --threads 4" for M3's
+"re-run every suite with --mode=locked --threads 4".
 """
 
 from __future__ import annotations
 
 import os
+import shlex
 import signal
 import socket
 import subprocess
@@ -42,6 +45,10 @@ def server_binary() -> Path:
     return path if path.is_absolute() else REPO_ROOT / path
 
 
+def server_args() -> list[str]:
+    return shlex.split(os.environ.get("CORESHARD_SERVER_ARGS", ""))
+
+
 def free_port() -> int:
     """A port that no socket is bound to right now.
 
@@ -59,7 +66,7 @@ def start_server(binary: Path) -> Server:
         # An argument list, not a shell command line: Popen's pid is then the server itself,
         # so the SIGTERM at the end reaches the server rather than a shell in between.
         process = subprocess.Popen(
-            [str(binary), "--port", str(port)],
+            [str(binary), "--port", str(port), *server_args()],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,

@@ -95,7 +95,6 @@ void Connection::read_and_execute() {
 }
 
 void Connection::execute_complete_commands() {
-  cmd::Context ctx{.store = env_.store, .clock = env_.clock, .out = out_};
   while (reading_) {
     // The output cap: before adding another reply, give a reading client the chance to drain
     // what is queued. If that doesn't bring the output under the cap, the client isn't reading.
@@ -121,11 +120,12 @@ void Connection::execute_complete_commands() {
     }
     // command_.args are views into in_, so the command runs before its bytes are consumed.
     // A frame without arguments ("*0", a blank line) gets no reply, as in Redis.
+    bool quit = false;
     if (!command_.args.empty()) {
-      cmd::execute(env_.table, command_.args, ctx);
+      quit = cmd::execute(env_.table, command_.args, env_.store, env_.clock, out_);
     }
     in_.consume(consumed);
-    if (ctx.close_after_reply) {
+    if (quit) {
       stop_reading(CloseReason::kQuit);  // whatever the client sent after QUIT never runs
       return;
     }

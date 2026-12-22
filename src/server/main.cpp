@@ -10,9 +10,18 @@
 #include "cmd/table.h"
 #include "server/loop.h"
 #include "server/options.h"
-#include "store/store.h"
+#include "server/server.h"
+#include "store/striped_store.h"
 
 namespace server = coreshard::server;
+
+namespace {
+
+// Stripes per thread (spec M3 task 3: S = 64·N). With many more stripes than threads, two threads
+// rarely want the same stripe at once, even when every thread is busy.
+constexpr std::size_t kStripesPerThread = 64;
+
+}  // namespace
 
 int main(int argc, char** argv) {
   // The program boundary: anything thrown below that nobody handled is reported here, once,
@@ -26,16 +35,28 @@ int main(int argc, char** argv) {
     }
 
     const auto& options = std::get<server::Options>(parsed);
-    // Declared before the loop, so they outlive it: the loop's connections refer to both.
+    // Declared before the server, so they outlive it: its threads and connections use both.
     const coreshard::cmd::CommandTable table = coreshard::cmd::make_command_table();
-    coreshard::store::Store store;
-    server::EventLoop loop(table, store, options.port);
+    coreshard::store::StripedStore store(kStripesPerThread * options.threads);
+    server::Server server(table, store,
+                          {.port = options.port, .threads = options.threads, .cpus = options.cpus});
+    server.start();
 
-    // Flushed at once: a script that starts the server waits for this line.
+    // Flushed at once: a script that starts the server waits for the first line, which keeps its
+    // M1 form. The second says how this server shares its keys.
     std::cout << server::version_string() << " listening on " << server::kListenAddress << ':'
-              << loop.port() << '\n'
-              << std::flush;
-    const int stopped_by = loop.run();
+              << server.port() << '\n'
+              << "coreshard-server: mode=" << server::mode_name(options.mode)
+              << " threads=" << options.threads << " stripes=" << store.stripe_count() << " cpus=";
+    if (options.cpus.empty()) {
+      std::cout << "any";
+    }
+    for (std::size_t i = 0; i < options.cpus.size(); ++i) {
+      std::cout << (i == 0 ? "" : ",") << options.cpus[i];
+    }
+    std::cout << '\n' << std::flush;
+
+    const int stopped_by = server.wait_for_stop_signal();
     std::cout << "coreshard-server: " << (stopped_by == SIGINT ? "SIGINT" : "SIGTERM")
               << " received, shutting down\n";
     return 0;

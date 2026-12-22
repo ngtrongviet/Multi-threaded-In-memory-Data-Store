@@ -2,7 +2,8 @@
 # 20 seeds x 5,000 commands go to both servers and every reply must match (tests/diff). A positive
 # control then proves this job can fail: a build with a planted bug (INCR adds 2) must be caught
 # and minimised to at most 3 commands. Redis runs as a service container pinned to the version
-# installed locally (results/ENVIRONMENT.md).
+# installed locally (results/ENVIRONMENT.md). Since M3 the difftest also runs against coreshard in
+# locked mode on 4 threads, over one connection and over 16 concurrent ones.
 name: Difftest
 
 on:
@@ -64,6 +65,13 @@ jobs:
 
       - name: Difftest, 20 seeds x 5,000 commands
         run: python3 tests/diff/difftest.py --redis-port 6379 --seeds 0-19 --commands 5000
+
+      - name: Difftest in locked mode on 4 threads (spec M3)
+        run: |
+          python3 tests/diff/difftest.py --redis-port 6379 --seeds 0-19 --commands 5000 \
+            --mode locked --threads 4
+          python3 tests/diff/difftest.py --redis-port 6379 --seeds 0 --concurrent 16 \
+            --commands 5000 --mode locked --threads 4
 
       - name: A planted bug must be caught and minimised (positive control)
         run: |
