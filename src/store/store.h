@@ -8,24 +8,12 @@
 #include <string_view>
 #include <unordered_map>
 
+#include "store/keyspace.h"
+#include "store/value.h"
+
 namespace coreshard::store {
 
-// expire_at_ms for a key that never expires. Like Redis, any negative value means "no expiry".
-inline constexpr std::int64_t kNoExpiry = -1;
-
-// What a key maps to: its bytes, and when it expires (Unix ms).
-struct Value {
-  std::string bytes{};
-  std::int64_t expire_at_ms = kNoExpiry;
-};
-
-// True if a key with this expiry time has expired at `now_ms`. As in Redis, a key is still alive
-// at exactly its expiry time and gone one millisecond later.
-[[nodiscard]] constexpr bool expired(std::int64_t expire_at_ms, std::int64_t now_ms) noexcept {
-  return expire_at_ms >= 0 && now_ms > expire_at_ms;
-}
-
-// The keyspace, behind the verbs M5's Dict will offer (find, insert_or_assign, erase, size,
+// One table of keys, behind the verbs M5's Dict will offer (find, insert_or_assign, erase, size,
 // clear), so that M5 can replace std::unordered_map without touching the command handlers.
 //
 // Calls that read a key take the time as an argument instead of holding a Clock: the caller's
@@ -33,7 +21,7 @@ struct Value {
 //
 // Lazy expiry: every access checks the key's expiry time, and an expired key is deleted there and
 // then and treated as missing. Active expiry arrives in M5.
-class Store {
+class Store final : public Keyspace {
  public:
   Store() = default;
   Store(const Store&) = delete;  // a whole keyspace: copying one is always a mistake
@@ -44,20 +32,20 @@ class Store {
 
   // The value of `key` if it's live at `now_ms`, else nullptr. The pointer stays valid until the
   // next call that inserts or removes keys; changes made through it keep the key's expiry time.
-  [[nodiscard]] Value* find(std::string_view key, std::int64_t now_ms);
+  [[nodiscard]] Value* find(std::string_view key, std::int64_t now_ms) override;
 
   // Sets `key` to `value`, replacing the bytes and expiry time it had, as SET does.
-  Value& insert_or_assign(std::string_view key, Value value);
+  Value& insert_or_assign(std::string_view key, Value value) override;
 
   // Removes `key`. True if it was live at `now_ms`; an expired key is removed too, but reported as
   // missing, as DEL does.
-  bool erase(std::string_view key, std::int64_t now_ms);
+  bool erase(std::string_view key, std::int64_t now_ms) override;
 
   // Keys held, including expired ones that no access has reached yet. Redis's DBSIZE counts
   // those too, until expiry gets to them.
-  [[nodiscard]] std::size_t size() const noexcept { return table_.size(); }
+  [[nodiscard]] std::size_t size() const noexcept override { return table_.size(); }
 
-  void clear() noexcept { table_.clear(); }
+  void clear() noexcept override { table_.clear(); }
 
  private:
   // Lets find() take a string_view without building a std::string first (C++20 heterogeneous

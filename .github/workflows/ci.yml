@@ -3,7 +3,9 @@
 # packages as the local WSL2 setup. The asan job also checks formatting; the asan and fuzz jobs
 # run clang-tidy; both sanitizer jobs prove their sanitizer still fires by arming the canaries in
 # tests/unit/sanitizer_canary_test.cpp. The release and asan jobs also run the integration tests
-# (tests/integration, spec M1) against the server they just built.
+# (tests/integration, spec M1) against the server they just built, once as it starts by default
+# and once in locked mode on 4 threads (spec M3). The release and tsan jobs run the lost-update
+# stress test (tests/stress/counters.py, spec M3).
 name: CI
 
 on:
@@ -100,6 +102,19 @@ jobs:
           # of done.
           CORESHARD_SERVER="build/${{ matrix.preset }}/coreshard-server" \
             "$venv/bin/pytest" tests/integration -q
+          # Spec M3: the same suite against a server with 4 threads sharing the striped store.
+          CORESHARD_SERVER="build/${{ matrix.preset }}/coreshard-server" \
+          CORESHARD_SERVER_ARGS="--mode=locked --threads 4" \
+            "$venv/bin/pytest" tests/integration -q
+
+      - name: Lost-update stress test (64 connections, 1M operations)
+        if: matrix.preset == 'release' || matrix.preset == 'tsan'
+        run: |
+          # Spec M3: 64 connections INCR 100 shared counters among other commands, against locked
+          # mode on 4 threads; the counters must add up to the INCRs that succeeded. Under tsan, a
+          # data race in the server makes its exit code 66, which fails the step. The script needs
+          # only Python's standard library.
+          python3 tests/stress/counters.py --server "build/${{ matrix.preset }}/coreshard-server"
 
       - name: Static analysis (clang-tidy 18)
         if: matrix.preset == 'asan' || matrix.preset == 'fuzz'

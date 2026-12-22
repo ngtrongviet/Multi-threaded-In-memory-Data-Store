@@ -21,6 +21,11 @@ include(warnings)
 include(sanitizers)  # before deps, so third-party code is instrumented too
 include(deps)
 
+# The server runs one thread per event loop (spec M3). -pthread rather than a bare -lpthread: it
+# also sets the compiler's thread-safety defines on toolchains that still need them.
+set(THREADS_PREFER_PTHREAD_FLAG ON)
+find_package(Threads REQUIRED)
+
 # M2's positive control for the differential test: ON plants a deliberate bug (INCR adds 2) that
 # the difftest must catch. Only in a build directory of its own (build/planted): every preset
 # forces it OFF, and the server's --version line names the bug whenever it is ON.
@@ -47,12 +52,16 @@ add_library(coreshard_core STATIC
   src/server/conn.cpp
   src/server/loop.cpp
   src/server/options.cpp
-  src/store/store.cpp)
+  src/server/server.cpp
+  src/store/store.cpp
+  src/store/striped_store.cpp)
 target_include_directories(coreshard_core
   PUBLIC  "${PROJECT_SOURCE_DIR}/src"         # consumers write #include "server/options.h"
   PRIVATE "${PROJECT_BINARY_DIR}/generated")  # only the library's own files see generated headers
 target_link_libraries(coreshard_core
-  PRIVATE CLI11::CLI11)  # an implementation detail: no public header mentions CLI11
+  PUBLIC  xxHash::header   # util/hash.h, which public headers include, needs xxhash.h
+          Threads::Threads # the server runs one std::jthread per event loop
+  PRIVATE CLI11::CLI11)    # an implementation detail: no public header mentions CLI11
 coreshard_enable_warnings(coreshard_core)
 
 # -----------------------------------------------------------------------------------------------

@@ -10,8 +10,10 @@
 #include <string_view>
 
 #include "resp/writer.h"
+#include "store/striped_store.h"
 #include "util/ascii.h"
 #include "util/buffer.h"
+#include "util/clock.h"
 
 namespace coreshard::cmd {
 namespace {
@@ -112,18 +114,30 @@ CommandTable make_command_table() {
   return table;
 }
 
-void execute(const CommandTable& table, Args args, Context& ctx) {
+bool execute(const CommandTable& table, Args args, store::StripedStore& store, const Clock& clock,
+             Buffer& out) {
   assert(!args.empty());
   const CommandSpec* const spec = table.find(args.front());
   if (spec == nullptr) {
-    reply_unknown_command(ctx.out, args);
-    return;
+    reply_unknown_command(out, args);
+    return false;
   }
   if (!arity_matches(*spec, args.size())) {
-    reply_wrong_arity(ctx.out, spec->name);
-    return;
+    reply_wrong_arity(out, spec->name);
+    return false;
   }
+  // The key positions say which stripes to lock (spec M3 task 4). A multi-key command such as
+  // MSET holds all of its stripes while it runs, so in locked mode it is atomic.
+  store::StripedStore::Guard keys(store);
+  if (concerns_whole_keyspace(*spec)) {
+    keys.lock_all();
+  } else {
+    for_each_key_index(*spec, args.size(), [&](std::size_t i) { keys.add(args[i]); });
+    keys.lock();
+  }
+  Context ctx{.store = keys, .clock = clock, .out = out};
   spec->handler(args, ctx);
+  return ctx.close_after_reply;
 }
 
 void reply_wrong_arity(Buffer& out, std::string_view command) {

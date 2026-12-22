@@ -7,7 +7,9 @@ this file records what was built, why, and what was learned along the way.
 | --- | --- |
 | M0: repo, toolchain, CI | done, tag `m0` |
 | M1: single-threaded RESP server | done, tag `m1` |
-| M2: differential testing against Redis | next |
+| M2: differential testing against Redis | done, tag `m2` |
+| M3: multi-threaded server, striped locks | done, tag `m3` |
+| M4: shared-nothing message passing | next |
 
 ## Code layout
 
@@ -109,10 +111,83 @@ flowchart LR
    list, and the shard stops reading from its sockets until that drains, so TCP pushes back on
    the clients.
 
+## Locked mode (M3)
+
+`--mode=locked --threads N` runs N event loops on N threads. Every thread serves every key, from
+one table split into 64·N mutex-protected stripes. It is the shared-memory baseline that `sn` mode
+must beat in M4.
+
+**Threads and sockets**
+
+- `Server` (`src/server/server.*`) owns N `EventLoop`s and N `std::jthread`s. Each loop has its
+  own epoll instance and its own listening socket. All N sockets bind one port with
+  `SO_REUSEPORT`, and the kernel spreads new connections over them by a hash of each connection's
+  addresses and ports. A connection stays on the thread that accepted it.
+- `SO_REUSEPORT` would also let a second server of the same user join the port silently and take
+  a share of its clients. `listen_reuseport` therefore binds the port once without it first: if
+  anything holds the port, the server fails with M1's "Address already in use".
+- SIGINT and SIGTERM are blocked before any thread starts, so every thread inherits the blocked
+  mask and a signal waits for the main thread's signalfd, whichever thread the kernel picks. The
+  main thread then calls `request_stop()` on each loop (a flag, plus an eventfd write that wakes
+  `epoll_wait`) and joins the threads. A loop thread that throws passes its exception to the main
+  thread through another eventfd, and the server stops and reports it, rather than hanging or
+  calling `std::terminate`.
+- `--cpus 0,2,4,6` pins thread *i* to the *i*-th CPU with `pthread_setaffinity_np`.
+
+**Stripes**
+
+- `StripedStore` holds S = 64·N stripes, each `alignas(64) { std::mutex; Store }`, a cache line
+  of its own: threads that lock neighbouring stripes don't bounce one line between their cores.
+  With far more stripes than threads, two threads rarely want one stripe unless they want one key.
+- A key's stripe is `(XXH3(key) >> 32) % S`. The spec says `hash % S`; using the high half keeps
+  the low bits independent of the stripe for the bucket index of M5's power-of-two table, and it
+  is the expression M4 uses to pick a shard.
+
+**Lock order, and why it can't deadlock**
+
+- `cmd::execute` reads the command's key positions from the command table (M1's `first_key`,
+  `last_key`, `key_step`), adds each key's stripe to a `StripedStore::Guard`, sorts and
+  deduplicates the stripe numbers, and locks them in ascending order. DBSIZE and FLUSHALL concern
+  the whole keyspace and lock every stripe, also in ascending order. Commands without keys lock
+  nothing.
+- Every thread takes stripes in one global order, so no cycle of threads each waiting for the
+  next can form. The deduplication matters as much: `MSET k 1 k 2` names one stripe twice, and
+  locking a `std::mutex` a second time from the same thread deadlocks.
+- Handlers never see the striped store. Their `Context` holds a `Keyspace&`
+  (`src/store/keyspace.h`), and in locked mode that is the guard: every read and write goes
+  through it to the right stripe's table, and debug builds assert that the stripe is one the
+  command locked. A wrong key position in the command table fails a test instead of becoming a
+  data race.
+- The guard keeps up to 16 stripe numbers inline and allocates only beyond that.
+
+**Atomicity: locked versus sn**
+
+- In locked mode a command holds all of its stripes from its first read to its last write, so
+  every command is atomic. Other clients see all of an MSET or none of it; an MGET sees its keys
+  at one instant; a DEL of several keys removes them together; DBSIZE counts and FLUSHALL clears
+  with every stripe held.
+- In `sn` mode (M4), a command whose keys live on different shards is split into one part per
+  shard, and each shard applies its part when its queue reaches it. Each key's update is atomic,
+  but the command as a whole is not: a concurrent MGET can see some of an MSET's keys updated and
+  others not yet. Redis Cluster refuses such commands with `CROSSSLOT`; coreshard runs them and
+  documents the difference.
+- `StripedStoreThreads.MsetIsAtomicToMget` and the stress test's MSET groups check the locked
+  half of this.
+
+**Costs, for M6 to measure**
+
+- Every command that names a key takes at least one mutex and hashes each key. A hot key
+  serialises every thread on its stripe, so Zipf-skewed workloads should hurt locked mode more
+  than uniform ones.
+- DBSIZE and FLUSHALL take all 64·N mutexes and stall every thread while they hold them. Neither
+  is in the benchmark mixes.
+- ThreadSanitizer's deadlock detector follows at most 64 mutexes held by one thread, fewer than
+  DBSIZE holds from 2 threads up. The stress test therefore runs the TSan server with
+  `detect_deadlocks=0`; the unit tests keep the detector (see TESTING.md).
+
 ## Still to write
 
 - M1: the RESP parser model, the connection and event loop, the command table.
 - M2: the differential test and what it found.
-- M3: the striped store and lock ordering.
 - M4: message flow, scatter-gather, and why `MSET` is not atomic across shards in `sn` mode.
 - M5: the hash table's incremental rehash and the expiry heap.

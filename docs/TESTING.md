@@ -9,18 +9,23 @@ deterministic. Every layer runs in CI from the milestone that introduced it.
 
 | Layer | Tool | What it proves | When it runs |
 | --- | --- | --- | --- |
-| Unit | GoogleTest | Buffer, RESP parser and writer, store, every command, connection, event loop | Every build; CI on every preset |
-| Integration | pytest + redis-py against a real server process | Real sockets, pipelining, a 10 MB value, 500 connections, client compatibility; every difftest repro as a regression case | CI: release and asan |
-| Differential | `tests/diff` against Redis 8.12.2 | The same replies as Redis for random streams, on one connection and on 16 | CI: 20 seeds × 5,000 commands per push; locally 1M commands per milestone |
+| Unit | GoogleTest | Buffer, RESP parser and writer, store, every command, connection, event loop; the striped store and the server under real threads | Every build; CI on every preset |
+| Integration | pytest + redis-py against a real server process | Real sockets, pipelining, a 10 MB value, 500 connections, client compatibility; every difftest repro as a regression case | CI: release and asan, each with 1 thread and with 4 |
+| Differential | `tests/diff` against Redis 8.12.2 | The same replies as Redis for random streams, on one connection and on 16 | CI: 20 seeds × 5,000 commands per push, then again on 4 threads; locally 1M commands per milestone |
 | Fuzz | libFuzzer + ASan | The RESP parser never crashes or misreads arbitrary bytes | CI: 60 s; locally 10 minutes per milestone |
 | Memory and UB | ASan + UBSan (+ LSan) | No leaks, use-after-free or undefined behaviour in any test | CI: asan job, with planted canaries |
 | Races | TSan | No data races | CI: tsan job, with a planted canary |
+| Stress | `tests/stress/counters.py`: 64 connections, 1M operations, locked mode on 4 threads | No lost update, no torn MSET, no error reply; under TSan, no race | CI: release and tsan |
 
 ```bash
 cmake --workflow --preset asan                                  # unit tests (also debug, release, tsan)
 .venv/bin/pytest tests/integration                              # integration tests and repro regressions
 python3 tests/diff/difftest.py --seeds 0-199 --commands 5000    # 1M commands, one connection
 python3 tests/diff/difftest.py --concurrent 16 --commands 50000 # 16 connections x 50,000 commands
+CORESHARD_SERVER_ARGS="--mode=locked --threads 4" .venv/bin/pytest tests/integration
+python3 tests/diff/difftest.py --seeds 0-199 --commands 5000 --threads 4
+python3 tests/stress/counters.py                                # 64 connections, 1M operations
+python3 tests/stress/counters.py --server build/tsan/coreshard-server
 ./build/fuzz/fuzz/resp_parser_fuzz /tmp/fuzz-new fuzz/corpus -max_total_time=600
 ```
 
@@ -46,6 +51,41 @@ python3 tests/diff/difftest.py --concurrent 16 --commands 50000 # 16 connections
 - **Positive control:** a build with `-DCORESHARD_PLANTED_BUG=ON` has a deliberate bug (INCR adds
   2; its `--version` line says so). The difftest must catch it and minimise it to at most three
   commands; CI checks this on every push.
+
+## Threads (M3)
+
+Every suite runs again against coreshard in locked mode on 4 threads.
+
+- **Unit:** `StripedStoreThreads` calls `cmd::execute` from several threads at once. INCRs on
+  shared counters must all count, an MGET must never see part of an MSET, and two MSETs that name
+  the same keys in opposite orders must not deadlock, with DEL, MGET, DBSIZE and FLUSHALL running
+  alongside. `ServerTest` starts real servers: four threads behind one port, SIGINT and SIGTERM,
+  a taken port, CPU pinning. ctest gives every test 120 s, so a deadlock fails one test instead of
+  hanging the CI job.
+- **Integration:** `CORESHARD_SERVER_ARGS="--mode=locked --threads 4"` adds those arguments to
+  every server the tests start.
+- **Differential:** `--mode locked --threads 4`, over one connection and over 16.
+- **Stress** (`tests/stress/counters.py`): 64 connections, shared among worker processes so that
+  Python's interpreter lock doesn't serialise them, run 1M operations in pipelines of 1–32. 40% are
+  INCRs on 100 shared counters; the rest are GET, SET, MGET, MSET, DEL, EXISTS, APPEND and DBSIZE,
+  so single-key, multi-key and whole-keyspace locks all contend. Afterwards the counters must sum
+  to the INCRs that succeeded, no reply may be an error or of the wrong type, each connection's
+  INCR replies for one counter must only go up, no MGET may see part of an MSET, and the server
+  must exit 0 on SIGTERM without a sanitizer report.
+
+**These tests fail when the locking is wrong.** With the stripe locks removed,
+`ConcurrentIncrsLoseNothing` and `MsetIsAtomicToMget` fail, the stress test reports lost INCRs
+and torn MGETs, and TSan reports data races. With the sort removed, `OpposingKeyOrdersDontDeadlock`
+hangs until its timeout and TSan reports a lock-order inversion. On a machine with few cores a
+race can lose only a handful of updates in a million operations; TSan reports it whatever the
+timing, which is why the stress test also runs under the tsan preset.
+
+**TSan and many locks.** TSan's deadlock detector follows at most 64 mutexes held by one thread.
+DBSIZE and FLUSHALL hold all 64·N stripes, so with 2 or more threads TSan stops the server with
+`CHECK failed: sanitizer_deadlock_detector.h`. `counters.py` therefore starts the server with
+`detect_deadlocks=0` added to `TSAN_OPTIONS`, which leaves race detection on; do the same for any
+other TSan run of a multi-threaded server that receives DBSIZE or FLUSHALL. The unit tests use 64
+stripes, so they keep the detector, and with it the lock-order check.
 
 ## Bugs found
 

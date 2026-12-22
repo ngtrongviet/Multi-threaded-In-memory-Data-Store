@@ -16,7 +16,7 @@
 #include <string_view>
 
 #include "cmd/table.h"
-#include "store/store.h"
+#include "store/striped_store.h"
 #include "util/clock.h"
 #include "util/fd.h"
 
@@ -68,13 +68,14 @@ class ConnectionTest : public ::testing::Test {
   }
 
   void store_big_value() {
-    store_.insert_or_assign("big", coreshard::store::Value{.bytes = std::string(kBig, 'x')});
+    store_.lock_all().insert_or_assign("big",
+                                       coreshard::store::Value{.bytes = std::string(kBig, 'x')});
   }
 
   static constexpr std::size_t kBig = std::size_t{1} << 20;  // larger than a socket buffer
 
   coreshard::cmd::CommandTable table_ = coreshard::cmd::make_command_table();
-  coreshard::store::Store store_;
+  coreshard::store::StripedStore store_{64};
   FakeClock clock_;
   UniqueFd client_;
   std::unique_ptr<Connection> connection_;
@@ -155,7 +156,7 @@ TEST_F(ConnectionTest, QuitStopsExecutionAndClosesAfterTheReply) {
   EXPECT_EQ(receive(), "+PONG\r\n+OK\r\n");
   EXPECT_TRUE(conn.finished());
   EXPECT_EQ(conn.close_reason(), CloseReason::kQuit);
-  EXPECT_EQ(store_.size(), 0U);  // the SET never ran
+  EXPECT_EQ(store_.lock_all().size(), 0U);  // the SET never ran
 }
 
 TEST_F(ConnectionTest, AClientThatStopsSendingStillGetsItsReplies) {

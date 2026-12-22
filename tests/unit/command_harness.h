@@ -1,5 +1,7 @@
 // Test helper: runs commands against an empty keyspace and a FakeClock, one at a time, and
-// returns each reply as the exact bytes a client would receive.
+// returns each reply as the exact bytes a client would receive. The keyspace is locked mode's
+// striped store, so every command goes through the same execute() and stripe locking as in the
+// server.
 #pragma once
 
 #include <initializer_list>
@@ -8,7 +10,7 @@
 #include <vector>
 
 #include "cmd/table.h"
-#include "store/store.h"
+#include "store/striped_store.h"
 #include "util/buffer.h"
 #include "util/clock.h"
 
@@ -19,9 +21,7 @@ class CommandHarness {
   // run({"SET", "k", "v"}) returns "+OK\r\n".
   std::string run(std::initializer_list<std::string_view> args) {
     const std::vector<std::string_view> argv(args);
-    cmd::Context ctx{.store = store_, .clock = clock_, .out = out_};
-    cmd::execute(table_, argv, ctx);
-    close_requested_ = ctx.close_after_reply;
+    close_requested_ = cmd::execute(table_, argv, store_, clock_, out_);
     const auto bytes = out_.readable();
     std::string reply(bytes.data(), bytes.size());
     out_.clear();
@@ -29,7 +29,9 @@ class CommandHarness {
   }
 
   [[nodiscard]] const cmd::CommandTable& table() const { return table_; }
-  [[nodiscard]] store::Store& store() { return store_; }
+  // The whole keyspace, locked until the end of the statement: h.store().size() == 0U. Don't keep
+  // the guard while calling run(), which would wait for the stripes it holds.
+  [[nodiscard]] store::StripedStore::Guard store() { return store_.lock_all(); }
   [[nodiscard]] FakeClock& clock() { return clock_; }
 
   // True if the last command asked for the connection to be closed (QUIT).
@@ -37,7 +39,7 @@ class CommandHarness {
 
  private:
   cmd::CommandTable table_ = cmd::make_command_table();
-  store::Store store_;
+  store::StripedStore store_{64};
   FakeClock clock_;
   Buffer out_;
   bool close_requested_ = false;
