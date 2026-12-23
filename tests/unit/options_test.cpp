@@ -57,6 +57,25 @@ TEST(ParseOptions, ReadsModeThreadsAndCpus) {
   EXPECT_EQ(mode_name(options.mode), "locked");
 }
 
+// Spec M4: shared-nothing mode, and the ring size the back-pressure test lowers to 8.
+TEST(ParseOptions, ReadsShardedModeAndItsQueueCapacity) {
+  const Outcome o = ParseArgs({"--mode", "sn", "--threads", "4", "--queue-capacity", "8"});
+  ASSERT_TRUE(std::holds_alternative<Options>(o.result)) << o.err;
+  const auto& options = std::get<Options>(o.result);
+  EXPECT_EQ(options.mode, Mode::kSharedNothing);
+  EXPECT_EQ(mode_name(options.mode), "sn");
+  EXPECT_EQ(options.threads, 4U);
+  EXPECT_EQ(options.queue_capacity, 8U);
+  const Outcome defaults = ParseArgs({"--mode=sn"});
+  ASSERT_TRUE(std::holds_alternative<Options>(defaults.result)) << defaults.err;
+  EXPECT_EQ(std::get<Options>(defaults.result).queue_capacity, 4096U);
+}
+
+TEST(ParseOptions, AllowsManyThreadsInLockedModeOnly) {
+  EXPECT_TRUE(std::holds_alternative<Options>(ParseArgs({"--threads", "65"}).result));
+  EXPECT_TRUE(std::holds_alternative<Options>(ParseArgs({"--mode=sn", "--threads", "64"}).result));
+}
+
 TEST(ParseOptions, ChecksTheCpuCountAgainstThreadsGivenAfterIt) {
   const Outcome o = ParseArgs({"--cpus", "3,1", "--threads", "2"});
   ASSERT_TRUE(std::holds_alternative<Options>(o.result)) << o.err;
@@ -85,16 +104,20 @@ TEST_P(RejectsThreadingOption, WithNonZeroExitCodeAndAnErrorNamingTheOption) {
 
 INSTANTIATE_TEST_SUITE_P(
     BadValues, RejectsThreadingOption,
-    ::testing::Values(Refused{{"--mode", "sn"}, "--mode"},  // M4 adds it
-                      Refused{{"--mode", "LOCKED"}, "--mode"}, Refused{{"--mode", ""}, "--mode"},
-                      Refused{{"--threads", "0"}, "--threads"},
-                      Refused{{"--threads", "257"}, "--threads"},
-                      Refused{{"--threads", "-1"}, "--threads"},
-                      Refused{{"--threads", "four"}, "--threads"},
-                      Refused{{"--cpus", "-1"}, "--cpus"}, Refused{{"--cpus", "1024"}, "--cpus"},
-                      Refused{{"--cpus", "0,x"}, "--cpus"},
-                      Refused{{"--threads", "4", "--cpus", "0,2"}, "--cpus"},
-                      Refused{{"--cpus", "0,1"}, "--cpus"}));  // two CPUs, one thread
+    ::testing::Values(
+        Refused{{"--mode", "shared"}, "--mode"}, Refused{{"--mode", "LOCKED"}, "--mode"},
+        Refused{{"--mode", ""}, "--mode"}, Refused{{"--threads", "0"}, "--threads"},
+        Refused{{"--threads", "257"}, "--threads"}, Refused{{"--threads", "-1"}, "--threads"},
+        Refused{{"--threads", "four"}, "--threads"}, Refused{{"--cpus", "-1"}, "--cpus"},
+        Refused{{"--cpus", "1024"}, "--cpus"}, Refused{{"--cpus", "0,x"}, "--cpus"},
+        Refused{{"--threads", "4", "--cpus", "0,2"}, "--cpus"},
+        Refused{{"--cpus", "0,1"}, "--cpus"},  // two CPUs, one thread
+        Refused{{"--mode=sn", "--threads", "65"}, "--threads"},
+        Refused{{"--mode=sn", "--queue-capacity", "6"}, "--queue-capacity"},
+        Refused{{"--mode=sn", "--queue-capacity", "1"}, "--queue-capacity"},
+        Refused{{"--mode=sn", "--queue-capacity", "131072"}, "--queue-capacity"},
+        Refused{{"--mode=sn", "--queue-capacity", "8x"}, "--queue-capacity"},
+        Refused{{"--queue-capacity", "8"}, "--queue-capacity"}));  // locked mode
 
 TEST(ParseOptions, ReadsPortAsSeparateArgument) {
   const Outcome o = ParseArgs({"--port", "6380"});
@@ -164,7 +187,7 @@ TEST(ParseOptions, HelpExitsZeroAndDocumentsPortWithItsDefault) {
 
 TEST(ParseOptions, HelpDocumentsTheThreadingOptions) {
   const Outcome o = ParseArgs({"--help"});
-  for (const char* option : {"--mode", "--threads", "--cpus", "locked"}) {
+  for (const char* option : {"--mode", "--threads", "--cpus", "locked", "sn", "--queue-capacity"}) {
     EXPECT_NE(o.out.find(option), std::string::npos) << option << " in:\n" << o.out;
   }
 }

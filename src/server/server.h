@@ -1,7 +1,8 @@
-// The server process in locked mode (spec M3): N event-loop threads, each with its own epoll
-// instance and its own listening socket on the shared port (SO_REUSEPORT, so the kernel spreads new
-// connections across them), all serving one striped store. The main thread only waits for SIGINT
-// or SIGTERM, then stops and joins the loops.
+// The server process: N event-loop threads, each with its own epoll instance and its own
+// listening socket on the shared port (SO_REUSEPORT, so the kernel spreads new connections across
+// them). In locked mode (spec M3) they all serve one striped store; in sn mode (spec M4) each
+// owns a shard of the keys and they exchange messages through a mailbox. The main thread only
+// waits for SIGINT or SIGTERM, then stops and joins the loops.
 #pragma once
 
 #include <signal.h>
@@ -14,8 +15,11 @@
 #include <vector>
 
 #include "cmd/table.h"
+#include "msg/mailbox.h"
 #include "server/conn.h"
+#include "server/dispatch.h"
 #include "server/loop.h"
+#include "server/options.h"
 #include "store/striped_store.h"
 #include "util/fd.h"
 
@@ -46,18 +50,24 @@ class StopSignals {
 };
 
 struct ServerConfig {
-  std::uint16_t port = 0;  // 0: any free port, which tests use
-  std::size_t threads = 1;
+  Mode mode = Mode::kLocked;
+  std::uint16_t port = 0;   // 0: any free port, which tests use
+  std::size_t threads = 1;  // in sn mode, shards: at most kMaxShards
   std::vector<int> cpus{};  // empty: no pinning; otherwise thread i runs only on cpus[i]
+  std::size_t queue_capacity = kDefaultQueueCapacity;  // sn: messages per ring, a power of two
+  // sn: a shard stops reading its sockets while more messages than this wait for one ring
+  // (spec M4 task 7). Tests lower it to reach the back-pressure path with little traffic.
+  std::size_t overflow_limit = 10'000;
   ConnectionLimits limits{};
 };
 
 class Server {
  public:
   // Blocks SIGINT and SIGTERM for the calling thread (StopSignals), binds one listening socket per
-  // thread and builds the loops; no thread runs yet. Throws std::system_error if the port is taken,
-  // std::invalid_argument for a config that names the wrong number of CPUs.
-  Server(const cmd::CommandTable& table, store::StripedStore& store, const ServerConfig& config);
+  // thread, and builds the keys' storage and the loops; no thread runs yet. `table` must outlive
+  // the server. Throws std::system_error if the port is taken, std::invalid_argument for an
+  // impossible config (the wrong number of CPUs, too many shards...).
+  Server(const cmd::CommandTable& table, const ServerConfig& config);
   Server(const Server&) = delete;
   Server& operator=(const Server&) = delete;
   Server(Server&&) = delete;
@@ -66,6 +76,10 @@ class Server {
 
   [[nodiscard]] std::uint16_t port() const noexcept { return loops_.front()->port(); }
   [[nodiscard]] std::size_t thread_count() const noexcept { return loops_.size(); }
+  // Locked mode: the striped store's stripe count (64 per thread). 0 in sn mode.
+  [[nodiscard]] std::size_t stripe_count() const noexcept {
+    return striped_ ? striped_->stripe_count() : 0;
+  }
 
   // Starts one thread per loop, pinned to config.cpus[i] when CPUs were given (spec M3 task 2).
   // Call it once. Throws std::system_error if pinning fails; the threads already started stop
@@ -87,6 +101,11 @@ class Server {
  private:
   StopSignals signals_;  // first: blocked before any thread exists, restored last
   UniqueFd failed_;      // an eventfd that a loop thread writes if its run() throws
+  // The keys, by mode: one striped store, or a mailbox between shards that own their keys. Both
+  // are declared before the dispatchers and loops that use them, so they are destroyed after.
+  std::unique_ptr<store::StripedStore> striped_;
+  std::unique_ptr<msg::Mailbox> mailbox_;
+  std::vector<std::unique_ptr<Dispatcher>> dispatchers_;  // one per loop
   std::vector<std::unique_ptr<EventLoop>> loops_;
   std::vector<std::exception_ptr> errors_;  // one per thread: set before failed_ is written
   std::vector<int> cpus_;

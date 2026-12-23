@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "cmd/table.h"
+#include "server/dispatch.h"
 #include "store/striped_store.h"
 #include "util/fd.h"
 
@@ -111,10 +112,11 @@ class EventLoopTest : public ::testing::Test {
 
   coreshard::cmd::CommandTable table_ = coreshard::cmd::make_command_table();
   coreshard::store::StripedStore store_{64};
+  coreshard::server::LockedDispatcher dispatcher_{table_, store_};
 };
 
 TEST_F(EventLoopTest, ServesATcpClient) {
-  EventLoop loop(table_, store_, listener());
+  EventLoop loop(dispatcher_, listener());
   EXPECT_NE(loop.port(), 0);
   const UniqueFd client = connect_to(loop.port());
   EXPECT_EQ(exchange(loop, client, "PING\r\n", 7), "+PONG\r\n");
@@ -123,7 +125,7 @@ TEST_F(EventLoopTest, ServesATcpClient) {
 }
 
 TEST_F(EventLoopTest, KeepsClientsApart) {
-  EventLoop loop(table_, store_, listener());
+  EventLoop loop(dispatcher_, listener());
   std::vector<UniqueFd> clients;
   clients.reserve(20);
   for (int i = 0; i < 20; ++i) {
@@ -137,7 +139,7 @@ TEST_F(EventLoopTest, KeepsClientsApart) {
 }
 
 TEST_F(EventLoopTest, ClosesTheConnectionWhenTheClientCloses) {
-  EventLoop loop(table_, store_, listener());
+  EventLoop loop(dispatcher_, listener());
   UniqueFd client = connect_to(loop.port());
   EXPECT_EQ(exchange(loop, client, "PING\r\n", 7), "+PONG\r\n");
   client.reset();
@@ -145,7 +147,7 @@ TEST_F(EventLoopTest, ClosesTheConnectionWhenTheClientCloses) {
 }
 
 TEST_F(EventLoopTest, QuitEndsTheConnection) {
-  EventLoop loop(table_, store_, listener());
+  EventLoop loop(dispatcher_, listener());
   const UniqueFd client = connect_to(loop.port());
   EXPECT_EQ(exchange(loop, client, "QUIT\r\n", 5), "+OK\r\n");
   EXPECT_TRUE(run_until(loop, [&] { return loop.connection_count() == 0; }));
@@ -156,7 +158,7 @@ TEST_F(EventLoopTest, QuitEndsTheConnection) {
 // Spec integration case, at the unit level: a client that disconnects mid-pipeline leaves the
 // server serving everyone else.
 TEST_F(EventLoopTest, SurvivesAClientThatLeavesMidPipeline) {
-  EventLoop loop(table_, store_, listener());
+  EventLoop loop(dispatcher_, listener());
   UniqueFd leaver = connect_to(loop.port());
   std::string pipeline;
   for (int i = 0; i < 1000; ++i) {
@@ -233,7 +235,7 @@ class FileLimitGuard {
 // level-triggered epoll the loop must stop watching the listener, or it would wake up for it in a
 // busy loop; once a connection closes, it accepts again.
 TEST_F(EventLoopTest, PausesAcceptingWhileOutOfFileDescriptors) {
-  EventLoop loop(table_, store_, listener());
+  EventLoop loop(dispatcher_, listener());
   UniqueFd first = connect_to(loop.port());
   const UniqueFd second = connect_to(loop.port());  // both wait in the backlog
   {
@@ -247,10 +249,45 @@ TEST_F(EventLoopTest, PausesAcceptingWhileOutOfFileDescriptors) {
   EXPECT_EQ(exchange(loop, second, "PING\r\n", 7), "+PONG\r\n");
 }
 
+// A dispatcher whose backlog the test controls; it runs commands as locked mode does.
+class BackloggedDispatcher final : public coreshard::server::Dispatcher {
+ public:
+  explicit BackloggedDispatcher(coreshard::server::Dispatcher& inner) : inner_(inner) {}
+  bool command(coreshard::server::Connection& conn, coreshard::cmd::Args args,
+               const coreshard::Clock& clock, coreshard::Buffer& out) override {
+    return inner_.command(conn, args, clock, out);
+  }
+  [[nodiscard]] bool backlogged() const noexcept override { return backlogged_; }
+  bool backlogged_ = false;
+
+ private:
+  coreshard::server::Dispatcher& inner_;
+};
+
+// Invariant 5: while the dispatcher is backlogged, the loop stops reading every connection, so
+// the kernel's buffers fill and TCP slows the clients down. Reading resumes after.
+TEST_F(EventLoopTest, StopsReadingWhileTheDispatcherIsBacklogged) {
+  BackloggedDispatcher dispatcher(dispatcher_);
+  EventLoop loop(dispatcher, listener());
+  const UniqueFd client = connect_to(loop.port());
+  ASSERT_TRUE(run_until(loop, [&loop] { return loop.connection_count() == 1; }));
+  dispatcher.backlogged_ = true;
+  loop.run_once(0);
+  EXPECT_TRUE(loop.reading_paused());
+  send_all(client, "PING\r\n");
+  loop.run_once(100);  // the request is there, but nobody reads it
+  char byte = 0;
+  EXPECT_EQ(::recv(client.get(), &byte, 1, MSG_DONTWAIT), -1) << "no reply while paused";
+  dispatcher.backlogged_ = false;
+  loop.run_once(0);  // resumes: EPOLLIN is back
+  EXPECT_FALSE(loop.reading_paused());
+  EXPECT_EQ(exchange(loop, client, "", 7), "+PONG\r\n");
+}
+
 // The server stops each loop from its main thread: request_stop() must wake a loop that is
 // blocked in epoll_wait with no timeout, and run() must then return.
 TEST_F(EventLoopTest, RequestStopEndsRunFromAnotherThread) {
-  EventLoop loop(table_, store_, listener());
+  EventLoop loop(dispatcher_, listener());
   std::thread runner([&loop] { loop.run(); });
   const UniqueFd client = connect_to(loop.port());
   send_all(client, "PING\r\n");
@@ -263,7 +300,7 @@ TEST_F(EventLoopTest, RequestStopEndsRunFromAnotherThread) {
 // A std::jthread's destructor asks its thread to stop; run() turns that into request_stop(), so
 // destroying the thread can't hang waiting for a loop that never ends.
 TEST_F(EventLoopTest, StopsWhenItsJthreadIsDestroyed) {
-  EventLoop loop(table_, store_, listener());
+  EventLoop loop(dispatcher_, listener());
   {
     const std::jthread runner([&loop](std::stop_token stop) { loop.run(std::move(stop)); });
   }  // request_stop() and join()

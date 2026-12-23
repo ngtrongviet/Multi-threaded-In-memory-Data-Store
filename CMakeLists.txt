@@ -45,14 +45,18 @@ configure_file(src/util/version.h.in "${PROJECT_BINARY_DIR}/generated/util/versi
 add_library(coreshard_core STATIC
   src/cmd/admin.cpp
   src/cmd/keys.cpp
+  src/cmd/router.cpp
   src/cmd/strings.cpp
   src/cmd/table.cpp
+  src/msg/mailbox.cpp
+  src/msg/outbox.cpp
   src/resp/parser.cpp
   src/resp/writer.cpp
   src/server/conn.cpp
   src/server/loop.cpp
   src/server/options.cpp
   src/server/server.cpp
+  src/server/shard.cpp
   src/store/store.cpp
   src/store/striped_store.cpp)
 target_include_directories(coreshard_core

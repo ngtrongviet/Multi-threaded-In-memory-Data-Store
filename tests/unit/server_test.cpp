@@ -22,12 +22,13 @@
 #include <vector>
 
 #include "cmd/table.h"
-#include "store/striped_store.h"
+#include "server/options.h"
 #include "util/fd.h"
 
 namespace {
 
 using coreshard::UniqueFd;
+using coreshard::server::Mode;
 using coreshard::server::Server;
 using coreshard::server::ServerConfig;
 
@@ -90,14 +91,22 @@ int first_allowed_cpu() {
 class ServerTest : public ::testing::Test {
  protected:
   coreshard::cmd::CommandTable table_ = coreshard::cmd::make_command_table();
-  coreshard::store::StripedStore store_{256};
 };
 
+class ServerModeTest : public ServerTest, public ::testing::WithParamInterface<Mode> {};
+
+INSTANTIATE_TEST_SUITE_P(Modes, ServerModeTest,
+                         ::testing::Values(Mode::kLocked, Mode::kSharedNothing),
+                         [](const auto& info) {
+                           return std::string(coreshard::server::mode_name(info.param));
+                         });
+
 // Spec M3 task 1: the kernel spreads new connections over the threads' listening sockets, and
-// every thread serves every key, because they all share one striped store.
-TEST_F(ServerTest, ThreadsShareTheKeysAndTheConnections) {
+// every thread serves every key: in locked mode from the one striped store, in sn mode by asking
+// the shard that owns it.
+TEST_P(ServerModeTest, ThreadsShareTheKeysAndTheConnections) {
   constexpr std::size_t kClients = 32;
-  Server server(table_, store_, {.port = 0, .threads = 4});
+  Server server(table_, {.mode = GetParam(), .port = 0, .threads = 4});
   server.start();
   std::vector<UniqueFd> clients;
   for (std::size_t i = 0; i < kClients; ++i) {
@@ -120,7 +129,7 @@ TEST_F(ServerTest, ThreadsShareTheKeysAndTheConnections) {
 // sends them) ends wait_for_stop_signal(). Every thread blocks them, so none dies of it.
 TEST_F(ServerTest, StopsOnSigtermOrSigint) {
   for (const int number : {SIGTERM, SIGINT}) {
-    Server server(table_, store_, {.port = 0, .threads = 2});
+    Server server(table_, {.port = 0, .threads = 2});
     server.start();
     ASSERT_EQ(::kill(::getpid(), number), 0);
     EXPECT_EQ(server.wait_for_stop_signal(), number);
@@ -130,7 +139,7 @@ TEST_F(ServerTest, StopsOnSigtermOrSigint) {
 TEST_F(ServerTest, BlocksStopSignalsOnlyWhileItExists) {
   EXPECT_FALSE(stop_signals_blocked());
   {
-    Server server(table_, store_, {.port = 0, .threads = 2});
+    Server server(table_, {.port = 0, .threads = 2});
     server.start();
     EXPECT_TRUE(stop_signals_blocked());
   }
@@ -139,9 +148,9 @@ TEST_F(ServerTest, BlocksStopSignalsOnlyWhileItExists) {
 
 TEST_F(ServerTest, ReportsAPortThatIsTaken) {
   {
-    const Server first(table_, store_, {.port = 0, .threads = 2});
+    const Server first(table_, {.port = 0, .threads = 2});
     try {
-      const Server second(table_, store_, {.port = first.port(), .threads = 2});
+      const Server second(table_, {.port = first.port(), .threads = 2});
       ADD_FAILURE() << "a second server listened on port " << first.port();
     } catch (const std::system_error& e) {
       EXPECT_EQ(e.code(), std::errc::address_in_use);
@@ -155,7 +164,7 @@ TEST_F(ServerTest, ReportsAPortThatIsTaken) {
 // Spec M3 task 2.
 TEST_F(ServerTest, PinsEachThreadToItsCpu) {
   const int cpu = first_allowed_cpu();
-  Server server(table_, store_, {.port = 0, .threads = 2, .cpus = {cpu, cpu}});
+  Server server(table_, {.port = 0, .threads = 2, .cpus = {cpu, cpu}});
   server.start();
   EXPECT_EQ(server.cpus_of(0), std::vector<int>{cpu});
   EXPECT_EQ(server.cpus_of(1), std::vector<int>{cpu});
@@ -164,7 +173,7 @@ TEST_F(ServerTest, PinsEachThreadToItsCpu) {
 }
 
 TEST_F(ServerTest, ThreadsRunAnywhereWithoutCpus) {
-  Server server(table_, store_, {.port = 0, .threads = 1});
+  Server server(table_, {.port = 0, .threads = 1});
   server.start();
   cpu_set_t allowed;
   CPU_ZERO(&allowed);
@@ -175,7 +184,7 @@ TEST_F(ServerTest, ThreadsRunAnywhereWithoutCpus) {
 // A CPU the machine doesn't have: start() reports which thread and CPU, and the threads it did
 // start stop when the server is destroyed (the test would hang otherwise).
 TEST_F(ServerTest, ReportsACpuItCannotPinTo) {
-  Server server(table_, store_, {.port = 0, .threads = 2, .cpus = {CPU_SETSIZE - 1, 0}});
+  Server server(table_, {.port = 0, .threads = 2, .cpus = {CPU_SETSIZE - 1, 0}});
   try {
     server.start();
     ADD_FAILURE() << "pinned a thread to CPU " << CPU_SETSIZE - 1;
@@ -187,16 +196,14 @@ TEST_F(ServerTest, ReportsACpuItCannotPinTo) {
 }
 
 TEST_F(ServerTest, RejectsCpusThatDontMatchTheThreads) {
-  EXPECT_THROW(Server(table_, store_, {.port = 0, .threads = 2, .cpus = {0}}),
-               std::invalid_argument);
-  EXPECT_THROW(Server(table_, store_, {.port = 0, .threads = 1, .cpus = {-1}}),
-               std::invalid_argument);
-  EXPECT_THROW(Server(table_, store_, {.port = 0, .threads = 0}), std::invalid_argument);
+  EXPECT_THROW(Server(table_, {.port = 0, .threads = 2, .cpus = {0}}), std::invalid_argument);
+  EXPECT_THROW(Server(table_, {.port = 0, .threads = 1, .cpus = {-1}}), std::invalid_argument);
+  EXPECT_THROW(Server(table_, {.port = 0, .threads = 0}), std::invalid_argument);
   EXPECT_FALSE(stop_signals_blocked());
 }
 
 TEST_F(ServerTest, StopCanBeCalledTwice) {
-  Server server(table_, store_, {.port = 0, .threads = 2});
+  Server server(table_, {.port = 0, .threads = 2});
   server.start();
   server.stop();
   server.stop();

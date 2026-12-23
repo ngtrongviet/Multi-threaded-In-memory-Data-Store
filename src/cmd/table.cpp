@@ -43,6 +43,14 @@ void check(const CommandSpec& spec) {
       (spec.flags & ~(kWrite | kReadonly | kMultikey | kAdmin)) != 0) {
     fail("the flags need exactly one of kWrite, kReadonly and kAdmin, plus kMultikey at most");
   }
+  // M4 splits exactly these commands across shards, so exactly these must say how to gather.
+  const bool spans_shards = (spec.flags & kMultikey) != 0 || concerns_whole_keyspace(spec);
+  if ((spec.gather != Gather::kNone) != spans_shards) {
+    fail("a gather is needed exactly by kMultikey commands and keyless reads or writes");
+  }
+  if (spec.gather == Gather::kKeyOrder && spec.key_step != 1) {
+    fail("kKeyOrder reassembles one value per key, so its keys must be consecutive");
+  }
   if (spec.first_key == 0) {
     if (spec.last_key != 0 || spec.key_step != 0 || (spec.flags & kMultikey) != 0) {
       fail("a command without keys has no key positions and isn't kMultikey");
@@ -61,6 +69,11 @@ void check(const CommandSpec& spec) {
   }
   if (((spec.flags & kMultikey) != 0) != (spec.last_key != spec.first_key)) {
     fail("kMultikey must be set exactly when a call can name more than one key");
+  }
+  if ((spec.flags & kMultikey) != 0 && spec.last_key != -1) {
+    fail(
+        "a kMultikey command's keys run to the last argument (last_key -1), so sn mode can split "
+        "it into whole units of key_step arguments");
   }
 }
 
@@ -114,16 +127,31 @@ CommandTable make_command_table() {
   return table;
 }
 
-bool execute(const CommandTable& table, Args args, store::StripedStore& store, const Clock& clock,
-             Buffer& out) {
+const CommandSpec* lookup(const CommandTable& table, Args args, Buffer& out) {
   assert(!args.empty());
   const CommandSpec* const spec = table.find(args.front());
   if (spec == nullptr) {
     reply_unknown_command(out, args);
-    return false;
+    return nullptr;
   }
   if (!arity_matches(*spec, args.size())) {
     reply_wrong_arity(out, spec->name);
+    return nullptr;
+  }
+  return spec;
+}
+
+bool run(const CommandSpec& spec, Args args, store::Keyspace& store, const Clock& clock,
+         Buffer& out) {
+  Context ctx{.store = store, .clock = clock, .out = out};
+  spec.handler(args, ctx);
+  return ctx.close_after_reply;
+}
+
+bool execute(const CommandTable& table, Args args, store::StripedStore& store, const Clock& clock,
+             Buffer& out) {
+  const CommandSpec* const spec = lookup(table, args, out);
+  if (spec == nullptr) {
     return false;
   }
   // The key positions say which stripes to lock (spec M3 task 4). A multi-key command such as
@@ -135,9 +163,7 @@ bool execute(const CommandTable& table, Args args, store::StripedStore& store, c
     for_each_key_index(*spec, args.size(), [&](std::size_t i) { keys.add(args[i]); });
     keys.lock();
   }
-  Context ctx{.store = keys, .clock = clock, .out = out};
-  spec->handler(args, ctx);
-  return ctx.close_after_reply;
+  return run(*spec, args, keys, clock, out);
 }
 
 void reply_wrong_arity(Buffer& out, std::string_view command) {

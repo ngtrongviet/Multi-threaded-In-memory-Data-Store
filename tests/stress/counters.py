@@ -1,22 +1,26 @@
-"""Lost-update stress test for locked mode (spec M3).
+"""Lost-update stress test (spec M3, and M4's "the same suite in both modes").
 
-    python3 tests/stress/counters.py                                       # release, 1M operations
-    python3 tests/stress/counters.py --server build/tsan/coreshard-server  # the same under TSan
+    python3 tests/stress/counters.py                                       # locked, 4 threads
+    python3 tests/stress/counters.py --mode sn                             # sn, 4 shards
+    python3 tests/stress/counters.py --mode sn --queue-capacity 8          # M4 back-pressure
+    python3 tests/stress/counters.py --server build/tsan/coreshard-server  # any of them under TSan
 
 It starts coreshard-server (--mode=locked --threads 4 unless told otherwise), then 64 connections
 run 1,000,000 operations between them, pipelined in batches of 1 to 32: INCR on 100 shared
 counters, mixed with GET, SET, MGET, MSET, DEL, EXISTS, APPEND and DBSIZE on other keys, so
-single-key, multi-key and whole-keyspace locks all contend. Worker processes drive the
+single-key, multi-key and whole-keyspace commands all run at once. Worker processes drive the
 connections, so the load isn't limited to one CPU by Python's global interpreter lock. Then:
 
   1. the counters sum to the number of successful INCRs: a lost update makes the sum smaller;
   2. no reply is an error, and every reply has the type its command returns;
   3. every connection sees each counter's INCR replies increase: one that goes down was lost;
-  4. no MGET of an MSET's keys sees part of that MSET: in locked mode MSET is atomic;
+  4. locked mode only: no MGET of an MSET's keys sees part of that MSET, since locked mode's MSET
+     is atomic. sn mode splits an MSET across shards and doesn't make it atomic (DESIGN.md), so
+     there the count of such MGETs is reported, not checked;
   5. the server shuts down with exit code 0 on SIGTERM and prints no sanitizer report. Under the
      tsan preset, ThreadSanitizer prints every data race it sees and makes the exit code 66.
 
-The server runs with detect_deadlocks=0 added to TSAN_OPTIONS (see server_env()).
+The server runs with detect_deadlocks=0 added to TSAN_OPTIONS (see server_process.server_env()).
 
 Exit 0: every check passed. Exit 1: one failed. Exit 2: the server didn't start.
 """
@@ -27,8 +31,6 @@ import argparse
 import multiprocessing
 import os
 import random
-import signal
-import socket
 import subprocess
 import sys
 import tempfile
@@ -37,15 +39,24 @@ from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, field
-from pathlib import Path
-from typing import IO
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+from server_process import (
+    HOST,
+    REPO_ROOT,
+    Launched,
+    add_server_options,
+    binary,
+    clean_exit,
+    launch,
+    sanitizer_reports,
+    server_args,
+    stop,
+)
+
 sys.path.insert(0, str(REPO_ROOT / "tests" / "diff"))  # for resp_client, in workers too
 
 from resp_client import Command, Reply, RespClient  # noqa: E402
 
-HOST = "127.0.0.1"
 MISC_KEYS = 1000  # plain keys for the mixed operations; never INCRed, so never counters
 GROUPS = 20  # MSET groups: each is GROUP_SIZE keys, always written together
 GROUP_SIZE = 4
@@ -218,86 +229,11 @@ def drive(
     return outcome
 
 
-@dataclass
-class Launched:
-    process: subprocess.Popen[bytes]
-    port: int
-    log: IO[bytes]  # the server's stdout and stderr
-    version: str
-
-
-def free_port() -> int:
-    with socket.socket() as probe:
-        probe.bind((HOST, 0))
-        return probe.getsockname()[1]
-
-
-def server_env() -> dict[str, str]:
-    """The server's environment: this one, plus detect_deadlocks=0 for ThreadSanitizer.
-
-    TSan's deadlock detector follows at most 64 mutexes held by one thread at a time. DBSIZE and
-    FLUSHALL hold every stripe, 64 per thread, so with --threads 2 or more TSan stops the server
-    with "CHECK failed: sanitizer_deadlock_detector.h". The option turns off only that detector;
-    data races, what this test is for, are still reported. Lock order keeps its TSan check in the
-    unit tests (StripedStoreThreads), whose stores have 64 stripes. Other builds ignore it.
-    """
-    env = dict(os.environ)
-    env["TSAN_OPTIONS"] = f"{env.get('TSAN_OPTIONS', '')} detect_deadlocks=0".strip()
-    return env
-
-
-def launch(binary: Path, server_args: list[str], log: IO[bytes]) -> Launched:
-    """Starts the server on a free port and waits for its listening line. Its output goes to `log`,
-    a file rather than a pipe: nobody reads it until the end, and a full pipe would block it."""
-    version = subprocess.run([binary, "--version"], capture_output=True, text=True, check=True)
-    for _ in range(5):
-        port = free_port()
-        log.seek(0)
-        log.truncate()
-        process = subprocess.Popen(
-            [binary, "--port", str(port), *server_args],
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            env=server_env(),
-        )
-        deadline = time.monotonic() + 30
-        while process.poll() is None and time.monotonic() < deadline:
-            log.seek(0)
-            if f" listening on {HOST}:{port}\n".encode() in log.read():
-                return Launched(process, port, log, version.stdout.strip())
-            time.sleep(0.02)
-        process.kill()
-        process.wait()
-        log.seek(0)
-        output = log.read().decode(errors="replace")
-        if "Address already in use" not in output:
-            raise RuntimeError(f"{binary} didn't start:\n{output[-2000:]}")
-    raise RuntimeError("no free port after 5 attempts")
-
-
-def stop(server: Launched) -> tuple[int, str]:
-    """SIGTERM, then the exit code and everything the server printed."""
-    server.process.send_signal(signal.SIGTERM)
-    try:
-        code = server.process.wait(timeout=60)
-    except subprocess.TimeoutExpired:
-        server.process.kill()
-        code = server.process.wait()
-    server.log.seek(0)
-    return code, server.log.read().decode(errors="replace")
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument(
-        "--server",
-        default="build/release/coreshard-server",
-        help="the coreshard-server to test (relative: from the repository root)",
-    )
-    parser.add_argument("--mode", default="locked", help="passed to the server as --mode")
-    parser.add_argument("--threads", type=int, default=4, help="passed to the server")
+    add_server_options(parser, mode="locked", threads=4)
     parser.add_argument("--connections", type=int, default=64)
     parser.add_argument("--ops", type=int, default=1_000_000, help="operations in total")
     parser.add_argument("--counters", type=int, default=100)
@@ -309,25 +245,23 @@ def main(argv: list[str] | None = None) -> int:
         help="client processes sharing the connections (default: CPUs, at most 8)",
     )
     args = parser.parse_args(argv)
-    binary = Path(args.server) if Path(args.server).is_absolute() else REPO_ROOT / args.server
-    server_args = [f"--mode={args.mode}", "--threads", str(args.threads)]
 
     with tempfile.TemporaryFile() as log:
         try:
-            server = launch(binary, server_args, log)
+            server = launch(binary(args), server_args(args), log)
         except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
             print(f"SETUP FAILED: {error}", file=sys.stderr)
             return 2
-        return run(args, server, server_args)
+        return run(args, server)
 
 
-def run(args: argparse.Namespace, server: Launched, server_args: list[str]) -> int:
+def run(args: argparse.Namespace, server: Launched) -> int:
     """Puts the load on a running server, stops it, and checks everything."""
     per_connection = [args.ops // args.connections] * args.connections
     for i in range(args.ops % args.connections):
         per_connection[i] += 1
     workers = max(1, min(args.workers, args.connections))
-    print(f"server:  {server.version} {' '.join(server_args)}")
+    print(f"server:  {server.version} {' '.join(server_args(args))}")
     print(
         f"load:    {args.connections} connections, {args.ops:,} operations, "
         f"{args.counters} counters, {workers} worker processes, seed {args.seed}"
@@ -365,9 +299,8 @@ def run(args: argparse.Namespace, server: Launched, server_args: list[str]) -> i
 
     rate = total.operations / elapsed if elapsed > 0 else 0.0
     print(f"done:    {total.operations:,} operations in {elapsed:.1f} s ({rate:,.0f}/s)")
-    reports = [
-        line for line in output.splitlines() if "Sanitizer" in line or "runtime error" in line
-    ]
+    reports = sanitizer_reports(output)
+    atomic_mset = args.mode != "sn"
     checks = [
         (not failure, "every operation got a reply" + (f": {failure}" if failure else "")),
         (
@@ -377,17 +310,16 @@ def run(args: argparse.Namespace, server: Launched, server_args: list[str]) -> i
         (total.error_count == 0, f"{total.error_count:,} error or wrongly typed replies"),
         (total.decrease_count == 0, f"{total.decrease_count:,} INCR replies went down"),
         (
-            total.torn_count == 0 and total.group_reads > 0,
-            f"{total.torn_count:,} of {total.group_reads:,} MGETs saw part of an MSET",
+            (total.torn_count == 0 or not atomic_mset) and total.group_reads > 0,
+            f"{total.torn_count:,} of {total.group_reads:,} MGETs saw part of an MSET"
+            + ("" if atomic_mset else " (allowed in sn mode: MSET isn't atomic across shards)"),
         ),
-        (
-            code == 0 and not reports and "SIGTERM received, shutting down" in output,
-            f"server exit code {code} after SIGTERM, {len(reports)} sanitizer report lines",
-        ),
+        clean_exit(code, output),
     ]
     for ok, text in checks:
         print(f"  {'ok  ' if ok else 'FAIL'}  {text}")
-    for example in total.errors + total.decreases + total.torn + reports[:20]:
+    torn = total.torn if atomic_mset else []
+    for example in total.errors + total.decreases + torn + reports[:20]:
         print(f"    {example}")
     if all(ok for ok, _ in checks):
         print("PASS")

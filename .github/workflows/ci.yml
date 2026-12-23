@@ -3,9 +3,9 @@
 # packages as the local WSL2 setup. The asan job also checks formatting; the asan and fuzz jobs
 # run clang-tidy; both sanitizer jobs prove their sanitizer still fires by arming the canaries in
 # tests/unit/sanitizer_canary_test.cpp. The release and asan jobs also run the integration tests
-# (tests/integration, spec M1) against the server they just built, once as it starts by default
-# and once in locked mode on 4 threads (spec M3). The release and tsan jobs run the lost-update
-# stress test (tests/stress/counters.py, spec M3).
+# (tests/integration, spec M1) against the server they just built, in both modes with 1, 2 and 4
+# threads (spec M3 and M4). The release, asan and tsan jobs run the stress tests (tests/stress):
+# lost updates in both modes, sn mode's invariants, and both again with rings of 8 messages.
 name: CI
 
 on:
@@ -99,22 +99,34 @@ jobs:
             -r tests/integration/requirements.txt
           # Under asan, the server fixture's exit-code check turns a leak or a memory error in the
           # server into a failed test: the "integration tests under asan" half of M1's definition
-          # of done.
-          CORESHARD_SERVER="build/${{ matrix.preset }}/coreshard-server" \
-            "$venv/bin/pytest" tests/integration -q
-          # Spec M3: the same suite against a server with 4 threads sharing the striped store.
-          CORESHARD_SERVER="build/${{ matrix.preset }}/coreshard-server" \
-          CORESHARD_SERVER_ARGS="--mode=locked --threads 4" \
-            "$venv/bin/pytest" tests/integration -q
+          # of done. Spec M4: every suite in both modes, with 1, 2 and 4 threads (in sn mode,
+          # shards). Locked mode with 1 thread is how the server starts by default.
+          for mode in locked sn; do
+            for threads in 1 2 4; do
+              echo "--- --mode=$mode --threads $threads"
+              CORESHARD_SERVER="build/${{ matrix.preset }}/coreshard-server" \
+              CORESHARD_SERVER_ARGS="--mode=$mode --threads $threads" \
+                "$venv/bin/pytest" tests/integration -q
+            done
+          done
 
-      - name: Lost-update stress test (64 connections, 1M operations)
-        if: matrix.preset == 'release' || matrix.preset == 'tsan'
+      - name: Stress tests (lost updates, sn invariants, back-pressure)
+        if: matrix.preset == 'release' || matrix.preset == 'asan' || matrix.preset == 'tsan'
         run: |
-          # Spec M3: 64 connections INCR 100 shared counters among other commands, against locked
-          # mode on 4 threads; the counters must add up to the INCRs that succeeded. Under tsan, a
-          # data race in the server makes its exit code 66, which fails the step. The script needs
-          # only Python's standard library.
-          python3 tests/stress/counters.py --server "build/${{ matrix.preset }}/coreshard-server"
+          # Each script starts the server and fails if it then exits non-zero or prints a
+          # sanitizer report: under asan, a leak (the Responses for clients that left must be
+          # freed); under tsan, a data race (exit code 66). Python's standard library is enough.
+          server="build/${{ matrix.preset }}/coreshard-server"
+          # Spec M3, then M4 "the same in both modes": 64 connections, 1M operations, INCR on
+          # 100 shared counters among other commands; the counters must add up.
+          python3 tests/stress/counters.py --server "$server" --mode locked
+          python3 tests/stress/counters.py --server "$server" --mode sn
+          # Spec M4: reply order, read-your-writes and the disconnect storm on 4 shards.
+          python3 tests/stress/invariants.py --server "$server"
+          # Spec M4 back-pressure: rings of 8 messages, so most of them wait in overflow lists
+          # and the shards keep pausing their sockets. No hang, and every reply still right.
+          python3 tests/stress/counters.py --server "$server" --mode sn --queue-capacity 8
+          python3 tests/stress/invariants.py --server "$server" --queue-capacity 8
 
       - name: Static analysis (clang-tidy 18)
         if: matrix.preset == 'asan' || matrix.preset == 'fuzz'

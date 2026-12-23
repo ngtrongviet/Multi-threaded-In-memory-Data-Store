@@ -16,6 +16,7 @@
 #include <string_view>
 
 #include "cmd/table.h"
+#include "server/dispatch.h"
 #include "store/striped_store.h"
 #include "util/clock.h"
 #include "util/fd.h"
@@ -40,8 +41,7 @@ class ConnectionTest : public ::testing::Test {
     EXPECT_EQ(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0, ends.data()), 0);
     client_.reset(ends[0]);
     connection_ = std::make_unique<Connection>(
-        UniqueFd(ends[1]), 1, CommandEnv{.table = table_, .store = store_, .clock = clock_},
-        limits);
+        UniqueFd(ends[1]), 1, CommandEnv{.dispatcher = dispatcher_, .clock = clock_}, limits);
     return *connection_;
   }
 
@@ -76,6 +76,7 @@ class ConnectionTest : public ::testing::Test {
 
   coreshard::cmd::CommandTable table_ = coreshard::cmd::make_command_table();
   coreshard::store::StripedStore store_{64};
+  coreshard::server::LockedDispatcher dispatcher_{table_, store_};
   FakeClock clock_;
   UniqueFd client_;
   std::unique_ptr<Connection> connection_;
