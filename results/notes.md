@@ -44,3 +44,31 @@ at 1K, 1M and 10M keys, and the latency of every insert while each table grows f
 keys. Every table hashes with XXH3; keys are 14 bytes and values 8. `bench/memory_per_key.py`
 loads 10M keys of 14 bytes with 64-byte values into coreshard (`--threads 1`), then into Redis,
 one server at a time. One run of each: a check of the claim, not M6's benchmarks.
+
+### 2026-12-24, commit 3136492
+
+- Server: `coreshard-server 0.0.1 (RelWithDebInfo, GNU 13.3.0)`. dict_bench ran on CPU 2 (`taskset -c 2`).
+- Machine: Intel(R) Core(TM) Ultra 5 225H, kernel 6.18.58.1-microsoft-standard-WSL2.
+
+Throughput, millions of operations per second:
+
+| Table | Insert 1K | Insert 1M | Insert 10M | Find 1K | Find 1M | Find 10M |
+| --- | --- | --- | --- | --- | --- | --- |
+| Dict | 11.58 | 1.10 | 0.73 | 93.28 | 1.92 | 1.51 |
+| std::unordered_map | 11.25 | 0.90 | 0.53 | 52.82 | 1.79 | 1.27 |
+| absl::flat_hash_map | 13.43 | 3.05 | 1.47 | 69.39 | 3.22 | 1.73 |
+
+Growth from empty to 10M keys, latency of each insert:
+
+| Table | p50 | p99 | p99.9 | max |
+| --- | --- | --- | --- | --- |
+| Dict | 957 ns | 5.58 µs | 75.3 µs | 5.19 ms |
+| std::unordered_map | 930 ns | 4.08 µs | 34 µs | 2.65 s |
+| absl::flat_hash_map | 349 ns | 930 ns | 1.41 µs | 1.48 s |
+
+Memory per key: 10,000,000 keys of 14 bytes, values of 64 bytes.
+
+| Server | RSS (MiB) | RSS per key (bytes) | used_memory per key (bytes) |
+| --- | --- | --- | --- |
+| coreshard-server 0.0.1 (--threads 1) | 2,006 | 210 | n/a |
+| Redis 8.12.2 | 1,409 | 148 | 146 |
