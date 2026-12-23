@@ -112,7 +112,7 @@ class EventLoopTest : public ::testing::Test {
 
   coreshard::cmd::CommandTable table_ = coreshard::cmd::make_command_table();
   coreshard::store::StripedStore store_{64};
-  coreshard::server::LockedDispatcher dispatcher_{table_, store_};
+  coreshard::server::LockedDispatcher dispatcher_{table_, store_, {}};
 };
 
 TEST_F(EventLoopTest, ServesATcpClient) {
@@ -239,6 +239,9 @@ TEST_F(EventLoopTest, PausesAcceptingWhileOutOfFileDescriptors) {
   UniqueFd first = connect_to(loop.port());
   const UniqueFd second = connect_to(loop.port());  // both wait in the backlog
   {
+    // Nothing in this block may make UBSan check the type of a virtual call for the first time:
+    // its check opens a pipe, which fails at the file limit and reads as a bad object (the asan
+    // preset's vptr check). The dispatcher's calls were checked in the loop's constructor.
     const FileLimitGuard limit;
     limit.allow_one_more();  // room for `first`'s server-side socket, none for `second`'s
     EXPECT_TRUE(run_until(loop, [&] { return !loop.accepting(); }));

@@ -5,7 +5,9 @@
 # tests/unit/sanitizer_canary_test.cpp. The release and asan jobs also run the integration tests
 # (tests/integration, spec M1) against the server they just built, in both modes with 1, 2 and 4
 # threads (spec M3 and M4). The release, asan and tsan jobs run the stress tests (tests/stress):
-# lost updates in both modes, sn mode's invariants, and both again with rings of 8 messages.
+# lost updates in both modes, sn mode's invariants, and both again with rings of 8 messages. The
+# release job also builds the micro-benchmarks (bench/micro, spec M5), checks them with clang-tidy
+# and runs them at 1,000 keys.
 name: CI
 
 on:
@@ -128,12 +130,22 @@ jobs:
           python3 tests/stress/counters.py --server "$server" --mode sn --queue-capacity 8
           python3 tests/stress/invariants.py --server "$server" --queue-capacity 8
 
+      - name: Micro-benchmark smoke run (dict_bench at 1,000 keys)
+        if: matrix.preset == 'release'
+        # Proves the benchmark builds and runs. Its numbers mean nothing on a shared runner; the
+        # recorded ones come from a pinned local run (results/notes.md).
+        run: build/release/bench/micro/dict_bench --benchmark_filter='/1000$' --benchmark_min_time=0.01s
+
       - name: Static analysis (clang-tidy 18)
-        if: matrix.preset == 'asan' || matrix.preset == 'fuzz'
+        if: matrix.preset == 'asan' || matrix.preset == 'fuzz' || matrix.preset == 'release'
         run: |
           # A compile database only covers what its build compiles: asan's covers src/ and tests/;
-          # only the fuzz build compiles fuzz/.
-          if [ "${{ matrix.preset }}" = asan ]; then paths='(src|tests)/'; else paths='fuzz/'; fi
+          # only the fuzz build compiles fuzz/, and only the release build compiles bench/.
+          case "${{ matrix.preset }}" in
+            asan) paths='(src|tests)/' ;;
+            fuzz) paths='fuzz/' ;;
+            *) paths='bench/' ;;
+          esac
           log="${RUNNER_TEMP:-/tmp}/tidy.log"  # logs go outside the checkout
           run-clang-tidy-18 -p "build/${{ matrix.preset }}" -quiet "$(pwd)/${paths}" | tee "$log"
           # A path pattern that matches nothing makes run-clang-tidy check zero files and exit 0.

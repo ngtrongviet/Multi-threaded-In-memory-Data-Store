@@ -1,63 +1,72 @@
-// The keyspace: string values with optional expiry, expired lazily on access (spec M1 task 7).
+// The keyspace of one thread (sn mode) or one stripe (locked mode): a Dict, and the heap of
+// deadlines that active expiry works through (spec M5 task 7).
 #pragma once
 
 #include <cstddef>
 #include <cstdint>
-#include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 
+#include "store/dict.h"
+#include "store/expiry.h"
 #include "store/keyspace.h"
-#include "store/value.h"
 
 namespace coreshard::store {
 
-// One table of keys, behind the verbs M5's Dict will offer (find, insert_or_assign, erase, size,
-// clear), so that M5 can replace std::unordered_map without touching the command handlers.
+// Calls that read a key take the time as an argument instead of holding a Clock: the caller's loop
+// has already read it, and in locked mode several threads, each with its own clock, share stripes.
 //
-// Calls that read a key take the time as an argument instead of holding a Clock: the caller's
-// loop has already read it, and in M3 several threads, each with its own clock, share one table.
+// Two kinds of expiry. Lazy: every access checks the key's expiry time, and deletes an expired key
+// there and then (spec M1 task 7). Active: expire_due() pops deadlines from the heap and deletes
+// keys that nothing reads any more, so their memory comes back (spec M5 task 6).
 //
-// Lazy expiry: every access checks the key's expiry time, and an expired key is deleted there and
-// then and treated as missing. Active expiry arrives in M5.
+// The heap holds one current item for every key with an expiry time; any other item is stale. A
+// popped item counts only if its key exists with the same ttl_version. When more than half the
+// items are stale, the heap is rebuilt from the current ones, so constant TTL changes can't make
+// it grow without bound.
 class Store final : public Keyspace {
  public:
   Store() = default;
-  Store(const Store&) = delete;  // a whole keyspace: copying one is always a mistake
+  Store(const Store&) = delete;
   Store& operator=(const Store&) = delete;
   Store(Store&&) noexcept = default;
   Store& operator=(Store&&) noexcept = default;
   ~Store() = default;
 
-  // The value of `key` if it's live at `now_ms`, else nullptr. The pointer stays valid until the
-  // next call that inserts or removes keys; changes made through it keep the key's expiry time.
-  [[nodiscard]] Value* find(std::string_view key, std::int64_t now_ms) override;
-
-  // Sets `key` to `value`, replacing the bytes and expiry time it had, as SET does.
-  Value& insert_or_assign(std::string_view key, Value value) override;
-
-  // Removes `key`. True if it was live at `now_ms`; an expired key is removed too, but reported as
-  // missing, as DEL does.
+  [[nodiscard]] Entry* find(std::string_view key, std::int64_t now_ms) override;
+  Entry& insert_or_assign(std::string_view key, std::string value,
+                          std::int64_t expire_at_ms) override;
+  void set_expiry(Entry& entry, std::int64_t expire_at_ms) override;
   bool erase(std::string_view key, std::int64_t now_ms) override;
+  [[nodiscard]] std::size_t size() const noexcept override { return dict_.size(); }
+  void clear() noexcept override;
 
-  // Keys held, including expired ones that no access has reached yet. Redis's DBSIZE counts
-  // those too, until expiry gets to them.
-  [[nodiscard]] std::size_t size() const noexcept override { return table_.size(); }
+  // Active expiry: deletes keys whose expiry time has passed at `now_ms`, earliest first, until
+  // the earliest deadline left is still to come or `deadline` has passed. True if it stopped for
+  // `deadline` with expired keys left.
+  bool expire_due(std::int64_t now_ms, Deadline deadline);
 
-  void clear() noexcept override { table_.clear(); }
+  // The earliest deadline in the heap. It may be a stale one, so it says when to look next, not
+  // that a key expires then.
+  [[nodiscard]] std::optional<std::int64_t> next_expiry_ms() const noexcept;
+
+  [[nodiscard]] bool rehashing() const noexcept { return dict_.rehashing(); }
+  // Idle work: see Dict::rehash_until().
+  bool rehash_until(Deadline deadline) noexcept { return dict_.rehash_until(deadline); }
+
+  // For tests: items in the heap, stale ones included, and keys that have an expiry time.
+  [[nodiscard]] std::size_t expiry_items() const noexcept { return heap_.size(); }
+  [[nodiscard]] std::size_t keys_with_expiry() const noexcept { return keys_with_expiry_; }
 
  private:
-  // Lets find() take a string_view without building a std::string first (C++20 heterogeneous
-  // lookup, which needs both the hash and the equality to be transparent).
-  struct KeyHash {
-    using is_transparent = void;
-    std::size_t operator()(std::string_view key) const noexcept {
-      return std::hash<std::string_view>{}(key);
-    }
-  };
+  void track(Entry& entry, std::int64_t expire_at_ms);
+  void remove(Entry& entry) noexcept;
+  void rebuild_if_mostly_stale() noexcept;
 
-  std::unordered_map<std::string, Value, KeyHash, std::equal_to<>> table_;
+  Dict dict_;
+  ExpiryHeap heap_;
+  std::size_t keys_with_expiry_ = 0;
 };
 
 }  // namespace coreshard::store

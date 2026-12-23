@@ -4,8 +4,11 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
+#include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "cmd/router.h"
@@ -14,9 +17,9 @@
 #include "msg/messages.h"
 #include "msg/outbox.h"
 #include "server/dispatch.h"
+#include "store/dict.h"
 #include "store/keyspace.h"
 #include "store/store.h"
-#include "store/value.h"
 #include "util/buffer.h"
 #include "util/clock.h"
 
@@ -30,13 +33,18 @@ class ShardKeyspace final : public store::Keyspace {
  public:
   ShardKeyspace(cmd::ShardId shard, std::size_t shards) : shard_(shard), shards_(shards) {}
 
-  [[nodiscard]] store::Value* find(std::string_view key, std::int64_t now_ms) override {
+  [[nodiscard]] store::Entry* find(std::string_view key, std::int64_t now_ms) override {
     check(key);
     return store_.find(key, now_ms);
   }
-  store::Value& insert_or_assign(std::string_view key, store::Value value) override {
+  store::Entry& insert_or_assign(std::string_view key, std::string value,
+                                 std::int64_t expire_at_ms) override {
     check(key);
-    return store_.insert_or_assign(key, std::move(value));
+    return store_.insert_or_assign(key, std::move(value), expire_at_ms);
+  }
+  void set_expiry(store::Entry& entry, std::int64_t expire_at_ms) override {
+    check(entry.key());
+    store_.set_expiry(entry, expire_at_ms);
   }
   bool erase(std::string_view key, std::int64_t now_ms) override {
     check(key);
@@ -49,6 +57,12 @@ class ShardKeyspace final : public store::Keyspace {
   void clear() noexcept override {
     check_thread();
     store_.clear();
+  }
+
+  // The store itself, for the shard's timers: active expiry and idle rehash.
+  [[nodiscard]] store::Store& store() noexcept {
+    check_thread();
+    return store_;
   }
 
  private:
@@ -78,6 +92,7 @@ class ShardDispatcher final : public Dispatcher {
   void end_iteration(ResponseSink& sink, const Clock& clock, bool inbox_ready) override;
   [[nodiscard]] bool busy() const noexcept override { return outbox_.waiting() || inbox_left_; }
   [[nodiscard]] bool backlogged() const noexcept override { return outbox_.backlogged(); }
+  int run_timers(std::int64_t now_ms, bool idle) override;
 
  private:
   // The command goes whole to `owner` (another shard); its reply comes back as one part.

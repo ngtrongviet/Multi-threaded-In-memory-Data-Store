@@ -157,7 +157,7 @@ void EventLoop::run(std::stop_token stop) {
   const std::stop_callback on_stop(std::move(stop), [this]() noexcept { request_stop(); });
   while (!stop_requested()) {
     if (!dispatcher_.busy()) {
-      run_once(-1);  // sleep until something happens
+      run_once(timer_timeout_ms_);  // sleep until something happens or the next timer is due
       continue;
     }
     // Messages wait for room in another shard's ring, or more arrived than one iteration takes.
@@ -208,6 +208,9 @@ void EventLoop::run_once(int timeout_ms) {
   dispatcher_.end_iteration(*this, clock_, inbox_ready);
   send_delivered();
   apply_backpressure();
+  // Timers last, once the replies are on their way (spec §3, step 6). Idle: nothing happened, and
+  // no messages wait to be sent or handled.
+  timer_timeout_ms_ = dispatcher_.run_timers(clock_.now_ms(), ready == 0 && !dispatcher_.busy());
 }
 
 void EventLoop::deliver(const msg::ReplyAddress& to, std::string_view reply) {

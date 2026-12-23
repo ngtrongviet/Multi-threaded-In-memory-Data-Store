@@ -2,8 +2,11 @@
 
 #include <algorithm>
 #include <cassert>
+#include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -197,6 +200,27 @@ void ShardDispatcher::handle(msg::Message& message, cmd::ShardId from, ResponseS
   }
   const msg::Response& in = *std::get<std::unique_ptr<msg::Response>>(message);
   sink.deliver(in.to, in.reply);
+}
+
+int ShardDispatcher::run_timers(std::int64_t now_ms, bool idle) {
+  using std::chrono::steady_clock;
+  store::Store& store = keyspace_.store();
+  // This runs after every iteration: when nothing is due, it costs a look at the heap's top.
+  bool expiry_left = false;
+  if (const std::optional<std::int64_t> next = store.next_expiry_ms();
+      next && store::expired(*next, now_ms)) {
+    expiry_left = store.expire_due(now_ms, steady_clock::now() + kTimerBudget);
+  }
+  if (idle && store.rehashing()) {
+    store.rehash_until(steady_clock::now() + kTimerBudget);
+  }
+  if (expiry_left || store.rehashing()) {
+    return 0;
+  }
+  // Only this thread gives this shard's keys expiry times, and it calls this after every
+  // iteration: with no deadline in the heap, nothing can fall due until something happens.
+  const std::optional<std::int64_t> next = store.next_expiry_ms();
+  return next ? sleep_until_due(*next - now_ms) : -1;
 }
 
 }  // namespace coreshard::server

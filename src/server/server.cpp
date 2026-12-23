@@ -43,13 +43,12 @@ sigset_t stop_signal_set() {
   return set;
 }
 
-// Stripes per thread in locked mode (spec M3 task 3: S = 64·N). With many more stripes than
-// threads, two threads rarely want the same stripe at once, even when every thread is busy.
-constexpr std::size_t kStripesPerThread = 64;
-
 void check_config(const ServerConfig& config) {
   if (config.threads == 0) {
     throw std::invalid_argument("a server needs at least one thread");
+  }
+  if (config.stripes_per_thread == 0) {
+    throw std::invalid_argument("locked mode needs at least one stripe per thread");
   }
   if (config.mode == Mode::kSharedNothing && config.threads > kMaxShards) {
     throw std::invalid_argument("sn mode allows at most " + std::to_string(kMaxShards) + " shards");
@@ -119,9 +118,10 @@ Server::Server(const cmd::CommandTable& table, const ServerConfig& config)
       listen_reuseport({.port = config.port, .count = config.threads});
   dispatchers_.reserve(config.threads);
   if (config.mode == Mode::kLocked) {
-    striped_ = std::make_unique<store::StripedStore>(kStripesPerThread * config.threads);
+    striped_ = std::make_unique<store::StripedStore>(config.stripes_per_thread * config.threads);
     for (std::size_t i = 0; i < config.threads; ++i) {
-      dispatchers_.push_back(std::make_unique<LockedDispatcher>(table, *striped_));
+      dispatchers_.push_back(std::make_unique<LockedDispatcher>(
+          table, *striped_, store::TimerShare{.index = i, .count = config.threads}));
     }
   } else {
     mailbox_ = std::make_unique<msg::Mailbox>(config.threads, config.queue_capacity);

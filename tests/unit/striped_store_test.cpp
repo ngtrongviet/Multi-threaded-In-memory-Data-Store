@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <atomic>
 #include <cstddef>
+#include <cstdint>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -26,8 +28,9 @@ namespace {
 
 using coreshard::Buffer;
 using coreshard::FakeClock;
+using coreshard::store::kNoExpiry;
 using coreshard::store::StripedStore;
-using coreshard::store::Value;
+using coreshard::store::TimerReport;
 
 // One thread's way into the shared store: its own reply buffer and clock, as each event loop has.
 class Client {
@@ -97,7 +100,7 @@ TEST(StripedStore, LockAllReachesEveryStripe) {
   {
     StripedStore::Guard all = store.lock_all();
     for (int i = 0; i < 100; ++i) {
-      all.insert_or_assign("k" + std::to_string(i), Value{.bytes = "v"});
+      all.insert_or_assign("k" + std::to_string(i), "v", kNoExpiry);
     }
     EXPECT_EQ(all.size(), 100U);
   }
@@ -118,8 +121,8 @@ TEST(StripedStore, LocksEachStripeOnceHoweverOftenItsKeysAreNamed) {
       guard.add(keys[1]);
     }
     guard.lock();
-    guard.insert_or_assign(keys[0], Value{.bytes = "a"});
-    guard.insert_or_assign(keys[1], Value{.bytes = "b"});
+    guard.insert_or_assign(keys[0], "a", kNoExpiry);
+    guard.insert_or_assign(keys[1], "b", kNoExpiry);
   }  // unlocks each stripe once; a second unlock of a std::mutex is undefined behaviour
   EXPECT_EQ(store.lock_all().size(), 2U);
 }
@@ -298,6 +301,72 @@ TEST(StripedStoreThreads, OpposingKeyOrdersDontDeadlock) {
   Client client(table, store);
   const std::string size = client.run({"DBSIZE"});
   EXPECT_TRUE(size == ":0\r\n" || size == ":2\r\n") << size;  // MSET writes both keys or neither
+}
+
+// Spec M5 task 6 in locked mode: every thread runs the timers of its own share of the stripes,
+// and the shares together cover every stripe once.
+TEST(StripedStoreTimers, EachShareExpiresTheKeysInItsOwnStripes) {
+  constexpr std::int64_t kNow = FakeClock::kStartMs;
+  StripedStore store(64);
+  std::size_t in_even_stripes = 0;
+  {
+    StripedStore::Guard all = store.lock_all();
+    for (int i = 0; i < 1'000; ++i) {
+      const std::string key = "k" + std::to_string(i);
+      all.insert_or_assign(key, "v", kNow + 10);
+      in_even_stripes += store.stripe_of(key) % 2 == 0 ? 1 : 0;
+    }
+  }
+  // Each round has a 1 ms budget, which a slow build may run out of: run rounds until no work is
+  // left, as the loop does.
+  const auto run_share = [&](std::size_t index) {
+    TimerReport report = store.run_timers({.index = index, .count = 2}, kNow + 11, false);
+    while (report.work_left) {
+      report = store.run_timers({.index = index, .count = 2}, kNow + 11, false);
+    }
+    return report;
+  };
+  const TimerReport even = run_share(0);
+  EXPECT_EQ(even.next_expiry_ms, std::nullopt);  // its own stripes are empty now
+  EXPECT_EQ(store.lock_all().size(), 1'000 - in_even_stripes);
+  const TimerReport odd = run_share(1);
+  EXPECT_EQ(odd.next_expiry_ms, std::nullopt);
+  EXPECT_EQ(store.lock_all().size(), 0U);
+}
+
+TEST(StripedStoreTimers, ReportTheEarliestDeadlineInTheShare) {
+  constexpr std::int64_t kNow = FakeClock::kStartMs;
+  StripedStore store(8);
+  {
+    StripedStore::Guard all = store.lock_all();
+    for (int i = 0; i < 100; ++i) {
+      all.insert_or_assign("k" + std::to_string(i), "v", kNow + 1'000 + i);
+    }
+  }
+  TimerReport report = store.run_timers({}, kNow, true);
+  while (report.work_left) {  // some stripes' Dicts are growing: idle rounds finish that first
+    report = store.run_timers({}, kNow, true);
+  }
+  EXPECT_EQ(report.next_expiry_ms, kNow + 1'000);
+  EXPECT_EQ(store.lock_all().size(), 100U);
+}
+
+// Spec M5 task 3: a busy loop leaves the rehash to the operations; an idle one moves buckets for
+// up to 1 ms per round until it's over.
+TEST(StripedStoreTimers, IdleRoundsFinishARehash) {
+  StripedStore store(1);
+  {
+    StripedStore::Guard all = store.lock_all();
+    for (int i = 0; i < 1'025; ++i) {  // fills 1,024 buckets, then starts a rehash
+      all.insert_or_assign("k" + std::to_string(i), "v", kNoExpiry);
+    }
+  }
+  EXPECT_TRUE(store.run_timers({}, FakeClock::kStartMs, false).work_left);
+  int rounds = 0;
+  while (store.run_timers({}, FakeClock::kStartMs, true).work_left) {
+    ASSERT_LT(++rounds, 1'000);
+  }
+  EXPECT_EQ(store.lock_all().size(), 1'025U);
 }
 
 }  // namespace

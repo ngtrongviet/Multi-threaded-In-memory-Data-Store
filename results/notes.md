@@ -34,3 +34,13 @@ Totals     192832.71     96415.21         0.00         0.24883         0.14300  
 Totals     574168.81    287083.31         0.00         0.08350         0.07900         0.24700         0.52700     59653.60     <- 2 thread(s)
 Totals     772450.26    386224.18         0.00         0.06217         0.05500         0.20700         0.42300     80254.06     <- 4 thread(s)
 ```
+
+## M5: Dict against std::unordered_map and absl::flat_hash_map; memory per key
+
+Definition of done: the growth benchmark recorded for all three tables (p99.9 and max insert
+latency), and memory per key at 10M keys (RSS ÷ keys) next to Redis's `used_memory` for the same
+data. `build/release/bench/micro/dict_bench` runs pinned to one CPU: insert and find throughput
+at 1K, 1M and 10M keys, and the latency of every insert while each table grows from empty to 10M
+keys. Every table hashes with XXH3; keys are 14 bytes and values 8. `bench/memory_per_key.py`
+loads 10M keys of 14 bytes with 64-byte values into coreshard (`--threads 1`), then into Redis,
+one server at a time. One run of each: a check of the claim, not M6's benchmarks.

@@ -16,6 +16,12 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)  # fail rather than silently fall back to an
 set(CMAKE_CXX_EXTENSIONS OFF)        # -std=c++20, not the GNU dialect -std=gnu++20
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)  # no C++20 modules here: skip the per-file scan step
 
+# Micro-benchmarks (spec M5 task 8, bench/micro), built by the release preset only. dict_bench
+# compares against absl::flat_hash_map, which needs abseil: the one dependency fetched for a
+# benchmark alone (spec §4), so turning CORESHARD_BENCH_ABSL off builds the rest without it.
+option(CORESHARD_BUILD_BENCH "Build the micro-benchmarks in bench/micro" OFF)
+option(CORESHARD_BENCH_ABSL "dict_bench also measures absl::flat_hash_map (fetches abseil)" ON)
+
 list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
 include(warnings)
 include(sanitizers)  # before deps, so third-party code is instrumented too
@@ -57,6 +63,8 @@ add_library(coreshard_core STATIC
   src/server/options.cpp
   src/server/server.cpp
   src/server/shard.cpp
+  src/store/dict.cpp
+  src/store/expiry.cpp
   src/store/store.cpp
   src/store/striped_store.cpp)
 target_include_directories(coreshard_core
@@ -83,4 +91,10 @@ add_subdirectory(tests/unit)
 # Fuzz targets need libFuzzer, so only the fuzz preset (Clang) builds them.
 if(CORESHARD_SANITIZER STREQUAL "fuzz")
   add_subdirectory(fuzz)
+endif()
+
+# -----------------------------------------------------------------------------------------------
+# Benchmarks (see the options above).
+if(CORESHARD_BUILD_BENCH)
+  add_subdirectory(bench/micro)
 endif()

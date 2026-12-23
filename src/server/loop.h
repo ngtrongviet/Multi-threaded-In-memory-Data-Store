@@ -117,6 +117,10 @@ class EventLoop final : private ResponseSink {
   std::uint64_t next_id_ = 1;  // never reused, so a late reply can't reach a newer connection
   bool accepting_ = true;
   bool reading_paused_ = false;
+  // How long the dispatcher's timers allowed the loop to sleep last time (run_timers()). It starts
+  // at 0 so that the first iteration runs them: in locked mode a thread nobody connects to must
+  // still expire the keys in its share of the stripes.
+  int timer_timeout_ms_ = 0;
   std::atomic<bool> stop_requested_{false};
 };
 

@@ -8,12 +8,12 @@
 #include <thread>
 
 #include "cmd/router.h"
-#include "store/value.h"
+#include "store/expiry.h"
 
 namespace {
 
 using coreshard::server::ShardKeyspace;
-using coreshard::store::Value;
+using coreshard::store::kNoExpiry;
 
 // A key that shard `shard` of `shards` owns, or doesn't own.
 std::string key_on(coreshard::cmd::ShardId shard, std::size_t shards, bool owned) {
@@ -28,9 +28,9 @@ std::string key_on(coreshard::cmd::ShardId shard, std::size_t shards, bool owned
 TEST(ShardKeyspace, StoresTheKeysItsShardOwns) {
   ShardKeyspace keys(1, 4);
   const std::string mine = key_on(1, 4, true);
-  keys.insert_or_assign(mine, Value{.bytes = "v"});
+  keys.insert_or_assign(mine, "v", kNoExpiry);
   ASSERT_NE(keys.find(mine, 0), nullptr);
-  EXPECT_EQ(keys.find(mine, 0)->bytes, "v");
+  EXPECT_EQ(keys.find(mine, 0)->value(), "v");
   EXPECT_EQ(keys.size(), 1U);
   EXPECT_TRUE(keys.erase(mine, 0));
   keys.clear();
@@ -46,7 +46,7 @@ TEST(ShardKeyspaceDeathTest, AssertsOnAKeyAnotherShardOwns) {
 TEST(ShardKeyspaceDeathTest, AssertsWhenASecondThreadTouchesIt) {
   GTEST_FLAG_SET(death_test_style, "threadsafe");
   ShardKeyspace keys(0, 1);
-  keys.insert_or_assign("k", Value{});  // this thread is the owner from now on
+  keys.insert_or_assign("k", "", kNoExpiry);  // this thread is the owner from now on
   EXPECT_DEBUG_DEATH(std::thread([&keys] { static_cast<void>(keys.size()); }).join(),
                      "another thread");
 }

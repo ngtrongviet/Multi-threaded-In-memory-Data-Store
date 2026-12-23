@@ -68,15 +68,14 @@ class ConnectionTest : public ::testing::Test {
   }
 
   void store_big_value() {
-    store_.lock_all().insert_or_assign("big",
-                                       coreshard::store::Value{.bytes = std::string(kBig, 'x')});
+    store_.lock_all().insert_or_assign("big", std::string(kBig, 'x'), coreshard::store::kNoExpiry);
   }
 
   static constexpr std::size_t kBig = std::size_t{1} << 20;  // larger than a socket buffer
 
   coreshard::cmd::CommandTable table_ = coreshard::cmd::make_command_table();
   coreshard::store::StripedStore store_{64};
-  coreshard::server::LockedDispatcher dispatcher_{table_, store_};
+  coreshard::server::LockedDispatcher dispatcher_{table_, store_, {}};
   FakeClock clock_;
   UniqueFd client_;
   std::unique_ptr<Connection> connection_;
