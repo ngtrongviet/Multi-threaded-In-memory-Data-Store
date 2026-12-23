@@ -17,6 +17,7 @@
 #include <stop_token>
 #include <string>
 #include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -32,6 +33,7 @@ constexpr std::size_t kMaxEventsPerWait = 256;
 // Keys in epoll_event.data. Connections are keyed by their ids, which count up from 1.
 constexpr std::uint64_t kListenerKey = std::numeric_limits<std::uint64_t>::max();
 constexpr std::uint64_t kWakeKey = kListenerKey - 1;
+constexpr std::uint64_t kInboxKey = kListenerKey - 2;  // sn mode: messages from other shards
 
 [[noreturn]] void throw_errno(const std::string& what) {
   throw std::system_error(errno, std::generic_category(), what);
@@ -133,16 +135,18 @@ std::uint16_t local_port(const UniqueFd& socket) {
   return ntohs(address.sin_port);
 }
 
-EventLoop::EventLoop(const cmd::CommandTable& table, store::StripedStore& store, UniqueFd listener,
-                     ConnectionLimits limits)
+EventLoop::EventLoop(Dispatcher& dispatcher, UniqueFd listener, ConnectionLimits limits)
     : epoll_(make_epoll()),
       listener_(std::move(listener)),
       wake_(make_eventfd()),
       port_(local_port(listener_)),
-      env_{.table = table, .store = store, .clock = clock_},
+      dispatcher_(dispatcher),
+      env_{.dispatcher = dispatcher, .clock = clock_},
       limits_(limits) {
   if (!epoll_add(epoll_, listener_.get(), {.key = kListenerKey, .events = EPOLLIN}) ||
-      !epoll_add(epoll_, wake_.get(), {.key = kWakeKey, .events = EPOLLIN})) {
+      !epoll_add(epoll_, wake_.get(), {.key = kWakeKey, .events = EPOLLIN}) ||
+      (dispatcher.inbox_fd() >= 0 &&
+       !epoll_add(epoll_, dispatcher.inbox_fd(), {.key = kInboxKey, .events = EPOLLIN}))) {
     throw_errno("epoll_ctl");
   }
 }
@@ -152,7 +156,16 @@ void EventLoop::run(std::stop_token stop) {
   // this turns that into request_stop(), so joining the thread can't wait forever.
   const std::stop_callback on_stop(std::move(stop), [this]() noexcept { request_stop(); });
   while (!stop_requested()) {
-    run_once(-1);
+    if (!dispatcher_.busy()) {
+      run_once(-1);  // sleep until something happens
+      continue;
+    }
+    // Messages wait for room in another shard's ring, or more arrived than one iteration takes.
+    // Nobody wakes this loop when a ring drains, so it polls (spec §3: "timeout 0 if work is
+    // pending"). Yielding first costs nothing on a core of its own and, when threads outnumber
+    // cores, lets the shard that must drain the ring run.
+    std::this_thread::yield();
+    run_once(0);
   }
 }
 
@@ -174,6 +187,7 @@ void EventLoop::run_once(int timeout_ms) {
     throw_errno("epoll_wait");
   }
   clock_.update();  // one clock reading per iteration (spec M1 task 8)
+  bool inbox_ready = false;
   for (const epoll_event& event : std::span(events).first(static_cast<std::size_t>(ready))) {
     const std::uint64_t key = event.data.u64;
     if (key == kListenerKey) {
@@ -181,12 +195,68 @@ void EventLoop::run_once(int timeout_ms) {
     } else if (key == kWakeKey) {
       std::uint64_t count = 0;  // reset the eventfd; run() checks stop_requested() next
       [[maybe_unused]] const ssize_t got = ::read(wake_.get(), &count, sizeof count);
+    } else if (key == kInboxKey) {
+      inbox_ready = true;  // handled after the sockets, by the dispatcher
     } else if (const auto it = connections_.find(key); it != connections_.end()) {
       serve(it, event.events);
     }
     // Otherwise the connection closed earlier in this batch. Had epoll carried the fd instead of
     // an id, a new connection that reused the number could have received this stale event.
   }
+  // sn mode: run the requests other shards sent, take in their replies, send this iteration's
+  // messages; then send the replies that completed, and pause or resume reading.
+  dispatcher_.end_iteration(*this, clock_, inbox_ready);
+  send_delivered();
+  apply_backpressure();
+}
+
+void EventLoop::deliver(const msg::ReplyAddress& to, std::string_view reply) {
+  const auto it = connections_.find(to.conn_id);
+  if (it == connections_.end()) {
+    return;  // the connection has closed: drop the reply (invariant 4)
+  }
+  it->second.connection.deliver(to, reply);
+  if (!it->second.delivered) {
+    it->second.delivered = true;
+    delivered_.push_back(to.conn_id);
+  }
+}
+
+void EventLoop::send_delivered() {
+  for (const std::uint64_t id : delivered_) {
+    if (const auto it = connections_.find(id); it != connections_.end()) {
+      it->second.delivered = false;
+      serve(it, 0);  // no socket event: just send, and close if that was the last reply
+    }
+  }
+  delivered_.clear();
+}
+
+void EventLoop::apply_backpressure() {
+  const bool pause = dispatcher_.backlogged();
+  if (pause == reading_paused_) {
+    return;
+  }
+  reading_paused_ = pause;
+  for (auto it = connections_.begin(); it != connections_.end();) {
+    Watched& watched = it->second;
+    const std::uint32_t events = wanted(watched.connection);
+    if (events != watched.watching &&
+        !epoll_modify(epoll_, watched.connection.fd(), {.key = it->first, .events = events})) {
+      it = connections_.erase(it);
+      if (!accepting_) {
+        set_accepting(true);  // a descriptor is free again
+      }
+      continue;
+    }
+    watched.watching = events;
+    ++it;
+  }
+}
+
+std::uint32_t EventLoop::wanted(const Connection& connection) const noexcept {
+  const std::uint32_t events = connection.interest();
+  return reading_paused_ ? events & ~static_cast<std::uint32_t>(EPOLLIN) : events;
 }
 
 // Accepts until EAGAIN (spec M1 task 4): with level-triggered epoll, a backlog left behind would
@@ -215,28 +285,30 @@ void EventLoop::accept_connections() {
     const std::uint64_t id = next_id_++;
     const int fd = socket.get();
     const auto it = connections_.try_emplace(id, std::move(socket), id, env_, limits_).first;
-    if (!epoll_add(epoll_, fd, {.key = id, .events = EPOLLIN})) {
+    const std::uint32_t events = wanted(it->second.connection);
+    if (!epoll_add(epoll_, fd, {.key = id, .events = events})) {
       connections_.erase(it);
       continue;
     }
-    it->second.watching = EPOLLIN;
+    it->second.watching = events;
   }
 }
 
 void EventLoop::serve(ConnectionMap::iterator it, std::uint32_t events) {
   Watched& watched = it->second;
-  watched.connection.on_events(events);
-  const std::uint32_t wanted = watched.connection.interest();
+  watched.connection.on_events(events, /*may_read=*/!reading_paused_);
+  const std::uint32_t events_wanted = wanted(watched.connection);
   if (watched.connection.finished() ||
-      (wanted != watched.watching &&
-       !epoll_modify(epoll_, watched.connection.fd(), {.key = it->first, .events = wanted}))) {
+      (events_wanted != watched.watching &&
+       !epoll_modify(epoll_, watched.connection.fd(),
+                     {.key = it->first, .events = events_wanted}))) {
     connections_.erase(it);  // closing the socket also removes it from the epoll set
     if (!accepting_) {
       set_accepting(true);  // a descriptor is free again
     }
     return;
   }
-  watched.watching = wanted;
+  watched.watching = events_wanted;
 }
 
 void EventLoop::set_accepting(bool on) {

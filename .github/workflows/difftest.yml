@@ -2,8 +2,8 @@
 # 20 seeds x 5,000 commands go to both servers and every reply must match (tests/diff). A positive
 # control then proves this job can fail: a build with a planted bug (INCR adds 2) must be caught
 # and minimised to at most 3 commands. Redis runs as a service container pinned to the version
-# installed locally (results/ENVIRONMENT.md). Since M3 the difftest also runs against coreshard in
-# locked mode on 4 threads, over one connection and over 16 concurrent ones.
+# installed locally (results/ENVIRONMENT.md). Since M4 the comparison runs against coreshard in
+# both modes with 1, 2 and 4 threads, over one connection and over 16 concurrent ones.
 name: Difftest
 
 on:
@@ -27,7 +27,7 @@ jobs:
   difftest:
     name: Difftest vs Redis 8.12.2
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     services:
       redis:
         image: redis:8.12.2
@@ -63,15 +63,20 @@ jobs:
           cmake --build --preset release --target coreshard-server
           ./build/release/coreshard-server --version
 
-      - name: Difftest, 20 seeds x 5,000 commands
-        run: python3 tests/diff/difftest.py --redis-port 6379 --seeds 0-19 --commands 5000
-
-      - name: Difftest in locked mode on 4 threads (spec M3)
+      - name: Difftest, 20 seeds x 5,000 commands and 16 x 5,000 at once, both modes x 1, 2, 4
         run: |
-          python3 tests/diff/difftest.py --redis-port 6379 --seeds 0-19 --commands 5000 \
-            --mode locked --threads 4
-          python3 tests/diff/difftest.py --redis-port 6379 --seeds 0 --concurrent 16 \
-            --commands 5000 --mode locked --threads 4
+          # Spec M4: every suite in both modes with 1, 2 and 4 threads (in sn mode, shards). The
+          # generator's MGET, DEL and EXISTS name up to 100 keys, so in sn mode they span every
+          # shard and their replies are gathered from all of them.
+          for mode in locked sn; do
+            for threads in 1 2 4; do
+              echo "--- --mode $mode --threads $threads"
+              python3 tests/diff/difftest.py --redis-port 6379 --seeds 0-19 --commands 5000 \
+                --mode "$mode" --threads "$threads"
+              python3 tests/diff/difftest.py --redis-port 6379 --seeds 0 --concurrent 16 \
+                --commands 5000 --mode "$mode" --threads "$threads"
+            done
+          done
 
       - name: A planted bug must be caught and minimised (positive control)
         run: |

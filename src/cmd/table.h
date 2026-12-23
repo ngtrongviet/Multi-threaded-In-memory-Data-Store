@@ -45,6 +45,17 @@ inline constexpr Flags kReadonly = 1U << 1;  // reads the keyspace and never cha
 inline constexpr Flags kMultikey = 1U << 2;  // may name several keys, which M4 splits by shard
 inline constexpr Flags kAdmin = 1U << 3;     // concerns the connection or the server, never keys
 
+// How the replies of a command that sn mode splits across shards combine into the client's one
+// reply (spec M4 task 4). Only a command that can touch keys on several shards has one: a
+// kMultikey command, or one that concerns the whole keyspace. Every other command runs whole on
+// one shard and its reply passes through.
+enum class Gather : std::uint8_t {
+  kNone,      // never split
+  kKeyOrder,  // MGET: every part's values, put back in the order the keys were given
+  kSum,       // DEL, EXISTS, DBSIZE: the sum of the parts' integers
+  kOk,        // MSET, FLUSHALL: +OK once every part has acknowledged
+};
+
 // One command. Arity and key positions follow Redis's command table.
 struct CommandSpec {
   std::string_view name{};  // lower case, e.g. "get". Must outlive the table: use a literal
@@ -53,6 +64,7 @@ struct CommandSpec {
   int first_key = 0;  // index of the first key; 0 for commands that take no key
   int last_key = 0;   // index of the last key; a negative value counts from the end (-1 = last)
   int key_step = 0;   // distance between keys: 1 in DEL k1 k2, 2 in MSET k1 v1 k2 v2
+  Gather gather = Gather::kNone;
   Handler handler = nullptr;
 };
 
@@ -136,6 +148,17 @@ class CommandTable {
 void add_string_commands(CommandTable& table);  // strings.cpp
 void add_key_commands(CommandTable& table);     // keys.cpp
 void add_admin_commands(CommandTable& table);   // admin.cpp
+
+// Finds the command `args` names and checks its argument count. On failure it appends Redis's
+// error reply ("unknown command", "wrong number of arguments") to `out` and returns nullptr.
+// `args` must not be empty.
+[[nodiscard]] const CommandSpec* lookup(const CommandTable& table, Args args, Buffer& out);
+
+// Runs a command that lookup() accepted, on `store`, and returns true if it asked for the
+// connection to close after this reply (QUIT). Nothing is locked: the caller makes sure no other
+// thread can touch the keys meanwhile (sn mode: `store` is the running shard's own).
+bool run(const CommandSpec& spec, Args args, store::Keyspace& store, const Clock& clock,
+         Buffer& out);
 
 // Runs one parsed command against the keyspace that every thread shares (locked mode, spec M3):
 // finds it by name, checks its argument count, locks the stripes its keys are in (every stripe if

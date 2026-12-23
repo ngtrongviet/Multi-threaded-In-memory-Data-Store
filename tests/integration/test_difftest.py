@@ -85,6 +85,17 @@ def test_generator_is_deterministic_and_keeps_its_rules():
             assert as_int64(command[1]) is None or not 1 <= as_int64(command[1]) <= 15
 
 
+def test_multi_key_commands_name_up_to_100_keys():
+    """Spec M4's scatter-gather test: MGET, DEL and EXISTS with 1-100 keys, checked by the
+    difftest, so that in sn mode one command spans every shard."""
+    commands = [c for batch in gen.Generator(3).batches(20_000) for c in batch]
+    counts = [len(c) - 1 for c in commands if c[0].upper() in (b"MGET", b"DEL", b"EXISTS")]
+    counts = [n for n in counts if n > 0]  # wrong-arity variants have none
+    assert min(counts) == 1
+    assert 50 < max(counts) <= 100
+    assert 0.05 < sum(n > 6 for n in counts) / len(counts) < 0.15  # about one in ten
+
+
 def test_concurrent_streams_have_disjoint_keys_and_no_whole_keyspace_commands():
     streams = [gen.Generator(5, prefix=b"c%d:" % i, whole_keyspace=False) for i in range(2)]
     assert all(key.startswith(b"c0:") for key in streams[0].keys)

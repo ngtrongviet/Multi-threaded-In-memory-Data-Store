@@ -11,11 +11,17 @@ add_executable(coreshard_tests
   fd_test.cpp
   integer_test.cpp
   loop_test.cpp
+  mailbox_test.cpp
   options_test.cpp
+  reply_slots_test.cpp
   resp_parser_test.cpp
   resp_writer_test.cpp
+  router_test.cpp
   sanitizer_canary_test.cpp
   server_test.cpp
+  shard_test.cpp
+  sn_server_test.cpp
+  spsc_queue_test.cpp
   store_test.cpp
   striped_store_test.cpp)
 target_link_libraries(coreshard_tests PRIVATE coreshard_core GTest::gtest_main)

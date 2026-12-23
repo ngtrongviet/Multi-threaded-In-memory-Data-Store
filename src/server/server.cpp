@@ -22,6 +22,12 @@
 #include <utility>
 #include <vector>
 
+#include "cmd/router.h"
+#include "msg/mailbox.h"
+#include "server/dispatch.h"
+#include "server/shard.h"
+#include "store/striped_store.h"
+
 namespace coreshard::server {
 namespace {
 
@@ -37,9 +43,16 @@ sigset_t stop_signal_set() {
   return set;
 }
 
-void check_cpus(const ServerConfig& config) {
+// Stripes per thread in locked mode (spec M3 task 3: S = 64·N). With many more stripes than
+// threads, two threads rarely want the same stripe at once, even when every thread is busy.
+constexpr std::size_t kStripesPerThread = 64;
+
+void check_config(const ServerConfig& config) {
   if (config.threads == 0) {
     throw std::invalid_argument("a server needs at least one thread");
+  }
+  if (config.mode == Mode::kSharedNothing && config.threads > kMaxShards) {
+    throw std::invalid_argument("sn mode allows at most " + std::to_string(kMaxShards) + " shards");
   }
   if (!config.cpus.empty() && config.cpus.size() != config.threads) {
     throw std::invalid_argument(std::to_string(config.cpus.size()) + " CPUs for " +
@@ -96,18 +109,31 @@ int StopSignals::take() const noexcept {
   return n == static_cast<ssize_t>(sizeof info) ? static_cast<int>(info.ssi_signo) : 0;
 }
 
-Server::Server(const cmd::CommandTable& table, store::StripedStore& store,
-               const ServerConfig& config)
+Server::Server(const cmd::CommandTable& table, const ServerConfig& config)
     : failed_(::eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC)), cpus_(config.cpus) {
   if (!failed_.valid()) {
     throw_errno("eventfd");
   }
-  check_cpus(config);
+  check_config(config);
   std::vector<UniqueFd> listeners =
       listen_reuseport({.port = config.port, .count = config.threads});
+  dispatchers_.reserve(config.threads);
+  if (config.mode == Mode::kLocked) {
+    striped_ = std::make_unique<store::StripedStore>(kStripesPerThread * config.threads);
+    for (std::size_t i = 0; i < config.threads; ++i) {
+      dispatchers_.push_back(std::make_unique<LockedDispatcher>(table, *striped_));
+    }
+  } else {
+    mailbox_ = std::make_unique<msg::Mailbox>(config.threads, config.queue_capacity);
+    for (std::size_t i = 0; i < config.threads; ++i) {
+      dispatchers_.push_back(std::make_unique<ShardDispatcher>(
+          static_cast<cmd::ShardId>(i), *mailbox_, table, config.overflow_limit));
+    }
+  }
   loops_.reserve(listeners.size());
-  for (UniqueFd& listener : listeners) {
-    loops_.push_back(std::make_unique<EventLoop>(table, store, std::move(listener), config.limits));
+  for (std::size_t i = 0; i < listeners.size(); ++i) {
+    loops_.push_back(
+        std::make_unique<EventLoop>(*dispatchers_[i], std::move(listeners[i]), config.limits));
   }
   errors_.resize(loops_.size());
 }

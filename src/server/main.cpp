@@ -11,17 +11,8 @@
 #include "server/loop.h"
 #include "server/options.h"
 #include "server/server.h"
-#include "store/striped_store.h"
 
 namespace server = coreshard::server;
-
-namespace {
-
-// Stripes per thread (spec M3 task 3: S = 64·N). With many more stripes than threads, two threads
-// rarely want the same stripe at once, even when every thread is busy.
-constexpr std::size_t kStripesPerThread = 64;
-
-}  // namespace
 
 int main(int argc, char** argv) {
   // The program boundary: anything thrown below that nobody handled is reported here, once,
@@ -35,11 +26,13 @@ int main(int argc, char** argv) {
     }
 
     const auto& options = std::get<server::Options>(parsed);
-    // Declared before the server, so they outlive it: its threads and connections use both.
+    // Declared before the server, so it outlives it: every thread reads the command table.
     const coreshard::cmd::CommandTable table = coreshard::cmd::make_command_table();
-    coreshard::store::StripedStore store(kStripesPerThread * options.threads);
-    server::Server server(table, store,
-                          {.port = options.port, .threads = options.threads, .cpus = options.cpus});
+    server::Server server(table, {.mode = options.mode,
+                                  .port = options.port,
+                                  .threads = options.threads,
+                                  .cpus = options.cpus,
+                                  .queue_capacity = options.queue_capacity});
     server.start();
 
     // Flushed at once: a script that starts the server waits for the first line, which keeps its
@@ -47,7 +40,13 @@ int main(int argc, char** argv) {
     std::cout << server::version_string() << " listening on " << server::kListenAddress << ':'
               << server.port() << '\n'
               << "coreshard-server: mode=" << server::mode_name(options.mode)
-              << " threads=" << options.threads << " stripes=" << store.stripe_count() << " cpus=";
+              << " threads=" << options.threads;
+    if (options.mode == server::Mode::kLocked) {
+      std::cout << " stripes=" << server.stripe_count();
+    } else {
+      std::cout << " queue_capacity=" << options.queue_capacity;
+    }
+    std::cout << " cpus=";
     if (options.cpus.empty()) {
       std::cout << "any";
     }

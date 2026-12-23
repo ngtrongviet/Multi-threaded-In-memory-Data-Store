@@ -9,7 +9,8 @@ this file records what was built, why, and what was learned along the way.
 | M1: single-threaded RESP server | done, tag `m1` |
 | M2: differential testing against Redis | done, tag `m2` |
 | M3: multi-threaded server, striped locks | done, tag `m3` |
-| M4: shared-nothing message passing | next |
+| M4: shared-nothing message passing | done, tag `m4` |
+| M5: custom hash table, incremental rehash and expiry | next |
 
 ## Code layout
 
@@ -185,9 +186,107 @@ must beat in M4.
   DBSIZE holds from 2 threads up. The stress test therefore runs the TSan server with
   `detect_deadlocks=0`; the unit tests keep the detector (see TESTING.md).
 
+## Shared-nothing mode (M4)
+
+`--mode=sn --threads N` gives each of N shard threads its own slice of the keys. A shard thread
+owns its event loop, its listening socket (the same `SO_REUSEPORT` port as the others), its
+connections, one Store (a `ShardKeyspace`), an `Outbox`, and an eventfd in the `Mailbox`. All
+that threads share is the command table, read-only after startup, and the mailbox's
+N × (N − 1) single-producer, single-consumer rings. A key belongs to shard
+`(XXH3(key) >> 32) % N`, the bits locked mode uses for stripes.
+
+**Message flow.** A command for a key another shard owns travels there as a `Request` (the
+connection's id, a reply slot, a part number, the command, copies of its arguments) and comes back
+as a `Response` holding the reply already in RESP form. A command whose keys live on several
+shards is split, one part per shard, and the parts' replies are gathered in the connection's
+reply slot:
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S0 as Shard 0 (owns the connection)
+    participant S1 as Shard 1
+    participant S2 as Shard 2
+    C->>S0: MGET k1 k2 k3
+    Note over S0: k1 on shard 0, k2 on shard 1, k3 on shard 2
+    S0->>S0: open reply slot 7 (3 parts), run MGET k1 here
+    S0->>S1: Request(conn, slot 7, part 1, MGET k2)
+    S0->>S2: Request(conn, slot 7, part 2, MGET k3)
+    S1-->>S0: Response(slot 7, part 1, "*1 $2 v2")
+    S2-->>S0: Response(slot 7, part 2, "*1 $-1")
+    Note over S0: slot 7 complete: values put back in key order
+    S0->>C: *3 reply, after the replies to commands before it
+```
+
+**Routing** reads the command table only (`src/cmd/router.*`). A single-key command goes whole
+to the key's owner. A multi-key command splits into units of `key_step` arguments (MSET's key
+with its value); if all units land on one shard, the whole command goes there, otherwise each
+involved shard gets its units in argument order and the table's `gather` field says how to
+combine the replies: in key order (MGET), summed (DEL, EXISTS, DBSIZE), or `+OK` once every part
+acknowledged (MSET, FLUSHALL). DBSIZE and FLUSHALL go to every shard. Commands without keys
+(PING, QUIT, INFO...) and every error about the command itself (unknown name, wrong argument
+count, MSET with an unpaired key) are answered where the connection lives. The part that belongs
+to the connection's own shard runs at once, without a message.
+
+**One loop iteration:** wait for events (polling, after a yield, while messages are waiting);
+accept, read, parse and run local commands, turning remote ones into Requests; drain the rings
+if the eventfd fired: run each Request on the local store and queue its Response, put each
+Response into its connection's slot; push this iteration's messages, overflow first, and write
+each destination's eventfd once; send the replies that completed; pause or resume reading
+(back-pressure).
+
+**How each invariant holds** (see [Invariants](#invariants-written-now-tested-from-m4)):
+
+1. *No shared data.* Every store access goes through `ShardKeyspace`, and debug builds assert on
+   each one that the calling thread owns the shard and the shard owns the key. Requests carry
+   copies of their arguments, never pointers into the sender's buffers, and Responses carry
+   bytes. TSan watches every suite.
+2. *Read-your-writes.* A ring is FIFO and only one thread pushes to it. When a ring is full,
+   later messages for that destination queue behind the waiting ones in the outbox, even if the
+   ring has room again by then. A connection's commands for its own shard run at once, in order;
+   for any other shard they all take the same ring. So one connection's commands for one key run
+   in the order sent.
+3. *Reply order.* Each connection keeps a deque of reply slots. A reply known at once goes
+   straight to the output only while no slot is pending; otherwise it becomes a ready slot of its
+   own. Only ready slots at the head of the deque leave.
+4. *Closed connections.* A Response names its connection by id, and ids count up per shard and
+   are never reused, so a late Response is dropped rather than reaching a newer connection. A
+   client that shuts down its sending side still gets the replies owed to it; one that resets
+   is closed at once and its pending slots are dropped.
+5. *No blocking.* `try_push` never waits. What doesn't fit waits in the destination's overflow
+   list and is retried every iteration; while one list holds more than 10,000 messages, the shard
+   stops reading its sockets, so the kernel's buffers fill and TCP slows the clients down.
+
+**Why MSET isn't atomic in sn mode.** Each shard applies its part of an MSET when the part
+reaches it: the connection's own shard at once, the others when their rings deliver. In between,
+another client's MGET over the same shards can see some keys new and others old;
+`tests/stress/counters.py` counts such reads (none in locked mode, a large share in sn mode).
+Making it atomic would need locks held across shards (two-phase locking) or a coordinator's
+extra round trip, which is exactly the cost sn mode exists to avoid; Redis Cluster refuses such
+commands with `CROSSSLOT` instead. Each key's own update stays atomic, a connection always sees
+its own writes (invariant 2), and multi-key DEL and EXISTS, and DBSIZE, are likewise sums of
+moments that differ slightly from shard to shard.
+
+**Costs and choices**
+
+- A remote command costs a Request and a Response on the heap, copies of its arguments, two
+  ring transfers and, batched per iteration, the eventfd writes. With uniform keys, 1 − 1/N of
+  single-key commands are remote: 75% at 4 shards. M6 measures what a hop costs.
+- A shard with messages waiting for room polls instead of sleeping, since nothing wakes it when
+  a ring drains. It yields the CPU before each poll: free when it has a core to itself, and
+  decisive when threads outnumber cores. Without the yield, a back-pressure test on a 2-CPU
+  machine took 7.5 s instead of 0.07 s, because the spinning shards kept the one that had to
+  drain the ring off the CPU.
+- Ring slots hold `std::unique_ptr`s (inside a `std::variant` of Request and Response): moving
+  one costs a pointer, like the spec's "released into the ring", and a ring or overflow list
+  destroyed with messages still inside frees them, which LeakSanitizer checks at shutdown.
+- The ring capacity is a runtime option (`--queue-capacity`, default 4,096) rather than the
+  spec's "build with queue capacity 8": the same back-pressure test, without a second build.
+- At most 64 shards: there are N × (N − 1) rings, 4,032 of them at 64.
+- `--mode` still defaults to `locked`, so nothing that ran before changed behaviour.
+
 ## Still to write
 
 - M1: the RESP parser model, the connection and event loop, the command table.
 - M2: the differential test and what it found.
-- M4: message flow, scatter-gather, and why `MSET` is not atomic across shards in `sn` mode.
 - M5: the hash table's incremental rehash and the expiry heap.

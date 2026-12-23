@@ -5,15 +5,20 @@
 #include <sys/types.h>
 
 #include <algorithm>
+#include <cassert>
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
+#include <string_view>
 #include <utility>
 
+#include "cmd/router.h"
 #include "cmd/table.h"
 #include "resp/parser.h"
 #include "resp/writer.h"
+#include "server/dispatch.h"
 
 namespace coreshard::server {
 namespace {
@@ -26,10 +31,10 @@ constexpr std::size_t kReadChunk = std::size_t{64} << 10;
 Connection::Connection(UniqueFd socket, std::uint64_t id, CommandEnv env, ConnectionLimits limits)
     : socket_(std::move(socket)), id_(id), env_(env), limits_(limits) {}
 
-void Connection::on_events(std::uint32_t events) {
+void Connection::on_events(std::uint32_t events, bool may_read) {
   // EPOLLHUP and EPOLLERR need no branch of their own: the recv() or send() below returns 0 or
   // the error, and the normal paths deal with it.
-  if (reading_ && (events & (EPOLLIN | EPOLLHUP | EPOLLERR)) != 0) {
+  if (may_read && reading_ && (events & (EPOLLIN | EPOLLHUP | EPOLLERR)) != 0) {
     read_and_execute();
   }
   // Send right away rather than waiting for EPOLLOUT: usually the socket has room, and the
@@ -60,7 +65,7 @@ bool Connection::finished() const noexcept {
     case CloseReason::kClientClosed:
     case CloseReason::kQuit:
     case CloseReason::kProtocolError:
-      return out_.empty();
+      return out_.empty() && slots_.empty();
     case CloseReason::kOutputLimit:
     case CloseReason::kInputLimit:
     case CloseReason::kIoError:
@@ -114,7 +119,8 @@ void Connection::execute_complete_commands() {
       return;
     }
     if (status == resp::ParseStatus::Error) {
-      resp::write_error(out_, command_.error);
+      resp::write_error(reply_buffer(), command_.error);
+      commit_reply();
       stop_reading(CloseReason::kProtocolError);  // reply, then close, as Redis does
       return;
     }
@@ -122,7 +128,11 @@ void Connection::execute_complete_commands() {
     // A frame without arguments ("*0", a blank line) gets no reply, as in Redis.
     bool quit = false;
     if (!command_.args.empty()) {
-      quit = cmd::execute(env_.table, command_.args, env_.store, env_.clock, out_);
+      quit = env_.dispatcher.command(*this, command_.args, env_.clock, reply_buffer());
+      if (!reading_) {
+        return;  // a reply completed by this command hit the output cap: in_ is already gone
+      }
+      commit_reply();
     }
     in_.consume(consumed);
     if (quit) {
@@ -151,6 +161,75 @@ void Connection::flush() {
   }
 }
 
+std::uint32_t Connection::open_slot(std::uint16_t parts, cmd::Gather gather, std::size_t shards,
+                                    std::span<const cmd::ShardId> units) {
+  assert(parts > 0 && later_.empty());
+  ReplySlot& slot = slots_.emplace_back();
+  slot.id = next_slot_++;
+  slot.missing = parts;
+  slot.gather = gather;
+  if (gather != cmd::Gather::kNone) {
+    slot.parts.resize(shards);
+    slot.units.assign(units.begin(), units.end());
+  }
+  return slot.id;
+}
+
+void Connection::deliver(const msg::ReplyAddress& to, std::string_view reply) {
+  assert(to.conn_id == id_);
+  if (slots_.empty()) {
+    return;
+  }
+  const std::uint32_t index = to.slot - slots_.front().id;  // wraps around as the ids do
+  if (index >= slots_.size() || slots_[index].missing == 0) {
+    return;
+  }
+  ReplySlot& waiting = slots_[index];
+  if (waiting.gather == cmd::Gather::kNone) {
+    waiting.reply.assign(reply);
+  } else {
+    assert(to.part < waiting.parts.size() && waiting.parts[to.part].empty());
+    waiting.parts[to.part].assign(reply);
+  }
+  if (--waiting.missing == 0 && waiting.gather != cmd::Gather::kNone) {
+    cmd::gather(waiting.gather, waiting.parts, waiting.units, waiting.reply);
+    waiting.parts = {};  // free the parts now, not when the slot leaves
+    waiting.units = {};
+  }
+  release_ready_slots();
+}
+
+void Connection::commit_reply() {
+  if (later_.empty()) {
+    return;
+  }
+  ReplySlot& slot = slots_.emplace_back();
+  slot.id = next_slot_++;
+  const std::span<const char> bytes = later_.readable();
+  slot.reply.assign(bytes.data(), bytes.size());
+  later_.clear();
+}
+
+void Connection::release_ready_slots() {
+  while (!slots_.empty() && slots_.front().missing == 0) {
+    // The output cap, as in execute_complete_commands(): replies from other shards reach the
+    // output here, so a client that has stopped reading must be caught here too. Before adding
+    // another reply, let a reading client drain what is queued; if that doesn't bring the output
+    // under the cap, the client isn't reading.
+    if (out_.size() >= limits_.max_output_bytes) {
+      flush();
+      if (out_.size() >= limits_.max_output_bytes && !finished()) {
+        close_now(CloseReason::kOutputLimit);
+      }
+      if (finished()) {
+        return;  // closed, by the cap or by a failed send: slots_ is gone
+      }
+    }
+    out_.append(slots_.front().reply);
+    slots_.pop_front();
+  }
+}
+
 void Connection::stop_reading(CloseReason reason) {
   reading_ = false;
   close_reason_ = reason;
@@ -160,6 +239,8 @@ void Connection::stop_reading(CloseReason reason) {
 void Connection::close_now(CloseReason reason) {
   stop_reading(reason);
   out_.clear();
+  later_.clear();
+  slots_.clear();  // replies still on their way are dropped when they arrive (invariant 4)
 }
 
 }  // namespace coreshard::server

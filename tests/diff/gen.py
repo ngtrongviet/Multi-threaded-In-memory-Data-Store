@@ -113,7 +113,7 @@ class Generator:
         if name == b"SET":
             return self.set_args()
         if name in (b"MGET", b"DEL", b"EXISTS"):
-            return [self.key() for _ in range(r.randint(1, 6))]
+            return [self.key() for _ in range(self.key_count())]
         if name == b"MSET":
             return [arg for _ in range(r.randint(1, 4)) for arg in (self.key(), self.value())]
         if name in (b"INCRBY", b"DECRBY"):
@@ -129,6 +129,12 @@ class Generator:
         if name == b"SELECT":
             return [r.choice(SELECT_ARGS)]
         return []  # DBSIZE, FLUSHALL
+
+    def key_count(self) -> int:
+        """Keys for MGET, DEL and EXISTS: 1 to 6 mostly, and one time in ten 7 to 100, so that in
+        sn mode one command spans every shard (spec M4: "1-100 keys spread over all shards")."""
+        r = self.rng
+        return r.randint(7, 100) if r.random() < 0.1 else r.randint(1, 6)
 
     def set_args(self) -> list[bytes]:
         """SET key value [EX s | PX ms] [NX | XX], options in random order and letter case,
