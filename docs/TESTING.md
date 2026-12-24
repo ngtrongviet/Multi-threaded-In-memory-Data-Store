@@ -168,3 +168,10 @@ minimised repro, the root cause and the fix, with a regression test written befo
 | 2 | Unit test `ServerModeTest.KeysExpireWithoutBeingRead`, locked mode (M5) | 400 ms after 200 keys got a 50 ms TTL, DBSIZE still counted 150 of them | The test itself: 200 `SET short:<i> v PX 50` on 4 threads, wait, `DBSIZE` | A loop slept in `epoll_wait` until its first event and only then ran its timers, so a thread no client had connected to never expired the keys in its share of the stripes | The first iteration runs the timers, which then say how long to sleep; the test is the regression test |
 
 Apart from that, the parser fuzzer (M1: 2.43M runs) and the sanitizers have found nothing so far.
+One sanitizer report was a false alarm, in a test (M5): Clang's asan build failed
+`EventLoopTest.PausesAcceptingWhileOutOfFileDescriptors` with "object has invalid vptr" in
+`LockedDispatcher::run_timers`. UBSan's vptr check needs a pipe the first time it verifies a type,
+and under Clang M5's timers were the first code to verify `LockedDispatcher` (GCC does it while the
+fixture constructs the dispatcher; Clang doesn't check constructors), inside the test's file
+limit, where no pipe can open. The test now runs a client through the loop before it lowers the
+limit (see its comment).
