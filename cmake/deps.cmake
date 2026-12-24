@@ -53,5 +53,18 @@ add_library(xxhash_header INTERFACE)
 target_include_directories(xxhash_header SYSTEM INTERFACE "${xxhash_SOURCE_DIR}")
 add_library(xxHash::header ALIAS xxhash_header)
 
+# abseil, for dict_bench's absl::flat_hash_map only (spec §4: "abseil for benchmark comparison
+# only"). Fetched when the benchmarks are built, so no other preset downloads or builds it.
+if(CORESHARD_BUILD_BENCH AND CORESHARD_BENCH_ABSL)
+  set(ABSL_PROPAGATE_CXX_STD ON)  # abseil's targets require C++17; ours are C++20 anyway
+  set(ABSL_BUILD_TESTING OFF)
+  set(ABSL_ENABLE_INSTALL OFF)
+  FetchContent_Declare(abseil
+    GIT_REPOSITORY https://github.com/abseil/abseil-cpp.git
+    GIT_TAG        2065f4ded0558c6f89fee67c8e5228feb4eb960e  # 20260817.0 (LTS)
+    SYSTEM EXCLUDE_FROM_ALL)
+  FetchContent_MakeAvailable(abseil)
+endif()
+
 # Targets to link against: GTest::gtest_main, benchmark::benchmark, xxHash::header,
-# hdr_histogram::hdr_histogram_static, CLI11::CLI11
+# hdr_histogram::hdr_histogram_static, CLI11::CLI11, and for dict_bench absl::flat_hash_map

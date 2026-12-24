@@ -9,13 +9,14 @@ deterministic. Every layer runs in CI from the milestone that introduced it.
 
 | Layer | Tool | What it proves | When it runs |
 | --- | --- | --- | --- |
-| Unit | GoogleTest | Buffer, RESP parser and writer, store, every command, connection, event loop; the striped store and the server under real threads; sn mode's rings, routing and reply slots, and its servers byte for byte against locked mode | Every build; CI on every preset |
-| Integration | pytest + redis-py against a real server process | Real sockets, pipelining, a 10 MB value, 500 connections, client compatibility; every difftest repro as a regression case | CI: release and asan, in both modes with 1, 2 and 4 threads |
+| Unit | GoogleTest | Buffer, RESP parser and writer, store, every command, connection, event loop; the striped store and the server under real threads; sn mode's rings, routing and reply slots, and its servers byte for byte against locked mode; Dict against a model over 5M operations, and expiry with a FakeClock | Every build; CI on every preset |
+| Integration | pytest + redis-py against a real server process | Real sockets, pipelining, a 10 MB value, 500 connections, client compatibility, keys expiring unread; every difftest repro as a regression case | CI: release and asan, in both modes with 1, 2 and 4 threads |
 | Differential | `tests/diff` against Redis 8.12.2 | The same replies as Redis for random streams, on one connection and on 16 | CI: 20 seeds × 5,000 commands and 16 × 5,000 at once, in both modes with 1, 2 and 4 threads; locally 1M commands per milestone |
 | Fuzz | libFuzzer + ASan | The RESP parser never crashes or misreads arbitrary bytes | CI: 60 s; locally 10 minutes per milestone |
 | Memory and UB | ASan + UBSan (+ LSan) | No leaks, use-after-free or undefined behaviour in any test | CI: asan job, with planted canaries |
 | Races | TSan | No data races | CI: tsan job, with a planted canary |
 | Stress | `tests/stress`: lost updates (64 connections, 1M operations) in both modes; sn mode's invariants; both again with rings of 8 | No lost update or error reply; no torn MSET in locked mode; replies in order; read-your-writes; no leak after a disconnect storm; no hang with tiny rings; under TSan, no race | CI: release, asan and tsan |
+| Benchmark smoke | `bench/micro/dict_bench` (Google Benchmark) | The micro-benchmarks build, pass clang-tidy and run, for all three tables | CI: release, at 1,000 keys |
 
 ```bash
 cmake --workflow --preset asan                                  # unit tests (also debug, release, tsan)
@@ -31,6 +32,8 @@ CORESHARD_SERVER_ARGS="--mode=sn --threads 4" .venv/bin/pytest tests/integration
 python3 tests/stress/counters.py --mode sn                      # lost updates on 4 shards
 python3 tests/stress/invariants.py                              # order, read-your-writes, storm
 python3 tests/stress/invariants.py --queue-capacity 8           # back-pressure: rings of 8
+build/release/bench/micro/dict_bench                            # Dict vs std and absl tables
+python3 bench/memory_per_key.py                                 # 10M keys: coreshard vs Redis
 ./build/fuzz/fuzz/resp_parser_fuzz /tmp/fuzz-new fuzz/corpus -max_total_time=600
 ```
 
@@ -90,7 +93,9 @@ DBSIZE and FLUSHALL hold all 64·N stripes, so with 2 or more threads TSan stops
 `CHECK failed: sanitizer_deadlock_detector.h`. `counters.py` therefore starts the server with
 `detect_deadlocks=0` added to `TSAN_OPTIONS`, which leaves race detection on; do the same for any
 other TSan run of a multi-threaded server that receives DBSIZE or FLUSHALL. The unit tests use 64
-stripes, so they keep the detector, and with it the lock-order check.
+stripes, so they keep the detector, and with it the lock-order check: a server test that sends
+DBSIZE to 4 threads sets `stripes_per_thread = 16` (M5's `KeysExpireWithoutBeingRead` hung under
+TSan until it did).
 
 ## Shards (M4)
 
@@ -123,6 +128,35 @@ sn mode's five invariants (DESIGN.md) each have tests of their own:
   storm; removing the output cap on delivered replies fails
   `ReplySlotsTest.TheOutputCapAppliesToRepliesFromOtherShards`.
 
+## Dict and expiry (M5)
+
+The spec's M5 tests, and where they are:
+
+| Spec test | Test |
+| --- | --- |
+| 5M random operations (insert, find, erase, TTL update) on Dict and on a std::unordered_map model, compared after every operation, with a rehash under way for at least 20% of them | `DictModel.MatchesAnUnorderedMapOverMillionsOfRandomOperations`: each result and the size after every operation, 1,000 random keys every 100,000, every key at the end. 41.6% of the operations ran mid-rehash (`operations_mid_rehash` in `--gtest_output=xml`). Under TSan it runs 1M, since TSan adds nothing to a single thread |
+| Erase the bucket being migrated | `Dict.ErasingTheBucketBeingMovedKeepsEveryOtherKey`: one key while its bucket is still in the old array, the rest after it moved |
+| Update a key still in ht[0] during a rehash | `Dict.UpdatingAKeyStillInTheOldArrayChangesItInPlace`: the same entry, no second copy, before and after the move |
+| clear() mid-rehash | `Dict.ClearInTheMiddleOfARehashLeavesAnEmptyWorkingTable` (ASan checks the freeing) |
+| Empty and 64 MiB keys and values | `Dict.EmptyAndSixtyFourMebibyteKeysAndValues` |
+| 100,000 keys with random TTLs, a FakeClock advanced in steps: no expired key visible, every live key visible | `Expiry.EveryKeyIsVisibleExactlyUntilItExpires` (lazy expiry) and `Expiry.ActiveExpiryDeletesExpiredKeysThatNothingReads` (active expiry alone, checked by the key count) |
+| Under constant TTL churn, the heap stays bounded | `Expiry.TheHeapStaysBoundedUnderTtlChurn`: 1M changes to 1,000 keys, the heap never above twice the keys with a TTL |
+| Re-run the full difftest in both modes | Every milestone's local 1M-command runs, and CI's matrix |
+
+- **Active expiry through a server:** `ServerModeTest.KeysExpireWithoutBeingRead` (both modes,
+  4 threads; nothing is sent while the keys expire, so each loop must wake for its own
+  deadlines), the integration test `test_keys_expire_without_being_read` (every mode and thread
+  count in CI), and `StripedStoreTimers` for locked mode's shares of the stripes.
+- **These tests fail when the code is wrong:** lookups that skip the old array mid-rehash fail
+  the model test and two edge cases; a TTL version counter per entry instead of per Dict fails
+  `Expiry.ARecreatedKeyIgnoresTheDeadlineOfTheOldOne`; no heap rebuild fails the churn test;
+  popping items without checking their version fails
+  `Expiry.AnExtendedTtlOutlivesTheOldDeadline`; a loop that starts asleep fails
+  `KeysExpireWithoutBeingRead` in locked mode.
+- **Numbers:** `dict_bench` (insert and find throughput at 1K, 1M and 10M keys; latency per
+  insert while growing to 10M) and `bench/memory_per_key.py` (RSS per key at 10M keys against
+  Redis's `used_memory`). Their output goes into `results/notes.md`.
+
 ## Bugs found
 
 Every bug the difftest, the fuzzer or a sanitizer finds is logged here: the symptom, the
@@ -131,5 +165,13 @@ minimised repro, the root cause and the fix, with a regression test written befo
 | # | Found by | Symptom | Minimised repro | Root cause | Fix |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Integration suite in sn mode (M4) | `test_client_that_never_reads_is_closed_at_the_output_cap` timed out now and then: a client that read nothing kept its connection with 120 MiB of replies queued | 12 pipelined `GET big` (a 10 MiB value) on a connection whose shard doesn't own `big` | Replies from other shards join the output when their slot completes, which skipped the 64 MiB check M1 makes before each command's reply | The check also runs where slots release into the output; regression test `ReplySlotsTest.TheOutputCapAppliesToRepliesFromOtherShards` |
+| 2 | Unit test `ServerModeTest.KeysExpireWithoutBeingRead`, locked mode (M5) | 400 ms after 200 keys got a 50 ms TTL, DBSIZE still counted 150 of them | The test itself: 200 `SET short:<i> v PX 50` on 4 threads, wait, `DBSIZE` | A loop slept in `epoll_wait` until its first event and only then ran its timers, so a thread no client had connected to never expired the keys in its share of the stripes | The first iteration runs the timers, which then say how long to sleep; the test is the regression test |
 
 Apart from that, the parser fuzzer (M1: 2.43M runs) and the sanitizers have found nothing so far.
+One sanitizer report was a false alarm, in a test (M5): Clang's asan build failed
+`EventLoopTest.PausesAcceptingWhileOutOfFileDescriptors` with "object has invalid vptr" in
+`LockedDispatcher::run_timers`. UBSan's vptr check needs a pipe the first time it verifies a type,
+and under Clang M5's timers were the first code to verify `LockedDispatcher` (GCC does it while the
+fixture constructs the dispatcher; Clang doesn't check constructors), inside the test's file
+limit, where no pipe can open. The test now runs a client through the loop before it lowers the
+limit (see its comment).

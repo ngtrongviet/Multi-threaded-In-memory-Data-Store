@@ -49,6 +49,10 @@ class StopSignals {
   UniqueFd fd_;
 };
 
+// Stripes per thread in locked mode (spec M3 task 3: S = 64·N). With many more stripes than
+// threads, two threads rarely want the same stripe at once, even when every thread is busy.
+inline constexpr std::size_t kStripesPerThread = 64;
+
 struct ServerConfig {
   Mode mode = Mode::kLocked;
   std::uint16_t port = 0;   // 0: any free port, which tests use
@@ -59,6 +63,10 @@ struct ServerConfig {
   // (spec M4 task 7). Tests lower it to reach the back-pressure path with little traffic.
   std::size_t overflow_limit = 10'000;
   ConnectionLimits limits{};
+  // locked: S = stripes_per_thread × threads. Tests that send DBSIZE or FLUSHALL to several
+  // threads lower it to keep S at 64: those commands hold every stripe, and TSan's deadlock
+  // detector aborts on a thread holding more than 64 locks (docs/TESTING.md, Threads (M3)).
+  std::size_t stripes_per_thread = kStripesPerThread;
 };
 
 class Server {

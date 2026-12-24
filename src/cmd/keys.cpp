@@ -66,8 +66,8 @@ void set_expiry(Args args, Context& ctx, bool in_seconds, std::string_view comma
     reply_invalid_expire_time(ctx.out, command);
     return;
   }
-  store::Value* const value = ctx.store.find(args[1], now);
-  if (value == nullptr) {
+  store::Entry* const entry = ctx.store.find(args[1], now);
+  if (entry == nullptr) {
     resp::write_integer(ctx.out, 0);
     return;
   }
@@ -75,7 +75,7 @@ void set_expiry(Args args, Context& ctx, bool in_seconds, std::string_view comma
     // Never store a deadline in the past: a negative one would read as "no expiry".
     ctx.store.erase(args[1], now);
   } else {
-    value->expire_at_ms = *deadline;
+    ctx.store.set_expiry(*entry, *deadline);
   }
   resp::write_integer(ctx.out, 1);
 }
@@ -89,16 +89,16 @@ void pexpire_command(Args args, Context& ctx) { set_expiry(args, ctx, false, "pe
 // does. The rounding here is written so that it cannot overflow.
 void reply_time_left(Args args, Context& ctx, bool in_seconds) {
   const std::int64_t now = ctx.clock.now_ms();
-  const store::Value* const value = ctx.store.find(args[1], now);
-  if (value == nullptr) {
+  const store::Entry* const entry = ctx.store.find(args[1], now);
+  if (entry == nullptr) {
     resp::write_integer(ctx.out, -2);
     return;
   }
-  if (value->expire_at_ms < 0) {  // any negative expiry time means none (store.h)
+  if (entry->expire_at_ms() < 0) {  // any negative expiry time means none (expiry.h)
     resp::write_integer(ctx.out, -1);
     return;
   }
-  const std::int64_t left_ms = value->expire_at_ms - now;  // >= 0, since the key is alive
+  const std::int64_t left_ms = entry->expire_at_ms() - now;  // >= 0, since the key is alive
   resp::write_integer(ctx.out,
                       in_seconds ? left_ms / 1000 + (left_ms % 1000 >= 500 ? 1 : 0) : left_ms);
 }
@@ -109,12 +109,12 @@ void pttl_command(Args args, Context& ctx) { reply_time_left(args, ctx, false); 
 
 // Removes the key's TTL. Replies 1 if there was one to remove, else 0 (no key, or no TTL).
 void persist_command(Args args, Context& ctx) {
-  store::Value* const value = ctx.store.find(args[1], ctx.clock.now_ms());
-  if (value == nullptr || value->expire_at_ms < 0) {
+  store::Entry* const entry = ctx.store.find(args[1], ctx.clock.now_ms());
+  if (entry == nullptr || entry->expire_at_ms() < 0) {
     resp::write_integer(ctx.out, 0);
     return;
   }
-  value->expire_at_ms = store::kNoExpiry;
+  ctx.store.set_expiry(*entry, store::kNoExpiry);
   resp::write_integer(ctx.out, 1);
 }
 

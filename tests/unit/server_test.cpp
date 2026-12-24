@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <numeric>
@@ -19,6 +20,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
 #include <vector>
 
 #include "cmd/table.h"
@@ -66,6 +68,25 @@ std::string exchange(const UniqueFd& client, std::string_view request, std::size
   }
   reply.resize(got);
   return reply;
+}
+
+// Sends `request` and returns one reply line, CRLF included.
+std::string ask(const UniqueFd& client, std::string_view request) {
+  if (::send(client.get(), request.data(), request.size(), MSG_NOSIGNAL) !=
+      static_cast<ssize_t>(request.size())) {
+    ADD_FAILURE() << "send: " << std::generic_category().message(errno);
+    return {};
+  }
+  std::string line;
+  char c = 0;
+  while (!line.ends_with("\r\n")) {
+    if (::recv(client.get(), &c, 1, 0) != 1) {
+      ADD_FAILURE() << "the server closed the connection after " << line.size() << " bytes";
+      break;
+    }
+    line += c;
+  }
+  return line;
 }
 
 bool stop_signals_blocked() {
@@ -123,6 +144,30 @@ TEST_P(ServerModeTest, ThreadsShareTheKeysAndTheConnections) {
   // SO_REUSEPORT picks a socket by a hash of each connection's addresses and ports. All 32 on one
   // thread would mean the sockets were not sharing the port: the odds otherwise are 4 in 4^32.
   EXPECT_GE(std::ranges::count_if(counts, [](std::size_t c) { return c > 0; }), 2) << counts[0];
+}
+
+// Spec M5 task 6, in both modes: keys whose time is up leave without anyone reading them, so
+// DBSIZE drops by itself. The client sends nothing while they expire: each loop must wake up for
+// its own deadlines.
+TEST_P(ServerModeTest, KeysExpireWithoutBeingRead) {
+  constexpr int kShortLived = 200;
+  // DBSIZE holds every stripe: 4 x 16 = 64, within TSan's limit (ServerConfig).
+  Server server(table_, {.mode = GetParam(), .port = 0, .threads = 4, .stripes_per_thread = 16});
+  server.start();
+  const UniqueFd client = connect_to(server.port());
+  std::string request;
+  std::string replies;
+  for (int i = 0; i < kShortLived; ++i) {
+    request += "SET short:" + std::to_string(i) + " v PX 50\r\n";
+    replies += "+OK\r\n";
+  }
+  request += "SET long v\r\n";
+  replies += "+OK\r\n";
+  ASSERT_EQ(exchange(client, request, replies.size()), replies);
+  EXPECT_EQ(ask(client, "DBSIZE\r\n"), ":201\r\n");
+  std::this_thread::sleep_for(std::chrono::milliseconds(400));  // at most 50 + 100 ms needed
+  EXPECT_EQ(ask(client, "DBSIZE\r\n"), ":1\r\n");
+  EXPECT_EQ(ask(client, "GET long\r\n"), "$1\r\n");
 }
 
 // Spec M1 task 4, now for the whole server: SIGINT or SIGTERM sent to the process (as `kill`
@@ -199,6 +244,8 @@ TEST_F(ServerTest, RejectsCpusThatDontMatchTheThreads) {
   EXPECT_THROW(Server(table_, {.port = 0, .threads = 2, .cpus = {0}}), std::invalid_argument);
   EXPECT_THROW(Server(table_, {.port = 0, .threads = 1, .cpus = {-1}}), std::invalid_argument);
   EXPECT_THROW(Server(table_, {.port = 0, .threads = 0}), std::invalid_argument);
+  EXPECT_THROW(Server(table_, {.port = 0, .threads = 1, .stripes_per_thread = 0}),
+               std::invalid_argument);
   EXPECT_FALSE(stop_signals_blocked());
 }
 

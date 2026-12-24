@@ -8,15 +8,29 @@
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
+#include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
+#include "store/dict.h"
 #include "store/keyspace.h"
 #include "store/store.h"
-#include "store/value.h"
 
 namespace coreshard::store {
+
+// The stripes whose timers one event-loop thread runs: every `count`-th stripe from `index`.
+struct TimerShare {
+  std::size_t index = 0;
+  std::size_t count = 1;
+};
+
+// What a round of timers found.
+struct TimerReport {
+  bool work_left = false;                      // expired keys left over, or a rehash under way
+  std::optional<std::int64_t> next_expiry_ms;  // the earliest deadline in the share's heaps
+};
 
 class StripedStore {
  public:
@@ -28,11 +42,19 @@ class StripedStore {
   [[nodiscard]] std::size_t stripe_count() const noexcept { return stripes_.size(); }
 
   // The stripe holding `key`: (XXH3(key) >> 32) % stripe_count(). The high half of the hash, so the
-  // low bits stay free for the buckets of each stripe's table (util/hash.h).
+  // low bits stay free for the buckets of each stripe's Dict (dict.h).
   [[nodiscard]] std::size_t stripe_of(std::string_view key) const noexcept;
+  [[nodiscard]] std::size_t stripe_of_hash(std::uint64_t hash) const noexcept {
+    return static_cast<std::size_t>((hash >> 32U) % stripes_.size());
+  }
 
   // A guard holding every stripe. execute() locks per command; this is for tests and tools.
   [[nodiscard]] Guard lock_all();
+
+  // Locked mode's timers (spec M5 tasks 3 and 6), for one thread's share of the stripes, one
+  // stripe locked at a time: active expiry, within a 1 ms budget, and when `idle`, incremental
+  // rehash, within another. Stripes belong to every thread, so each thread looks after a share.
+  TimerReport run_timers(TimerShare share, std::int64_t now_ms, bool idle);
 
  private:
   // alignas(64): a cache line each, so two threads locking neighbouring stripes don't make the
@@ -72,8 +94,10 @@ class StripedStore::Guard final : public Keyspace {
 
   // The Keyspace verbs, each in its key's stripe. A key whose stripe this guard didn't lock means a
   // wrong key position in the command table: asserted in debug builds, a data race otherwise.
-  [[nodiscard]] Value* find(std::string_view key, std::int64_t now_ms) override;
-  Value& insert_or_assign(std::string_view key, Value value) override;
+  [[nodiscard]] Entry* find(std::string_view key, std::int64_t now_ms) override;
+  Entry& insert_or_assign(std::string_view key, std::string value,
+                          std::int64_t expire_at_ms) override;
+  void set_expiry(Entry& entry, std::int64_t expire_at_ms) override;
   bool erase(std::string_view key, std::int64_t now_ms) override;
   // These two need lock_all().
   [[nodiscard]] std::size_t size() const noexcept override;
@@ -83,6 +107,7 @@ class StripedStore::Guard final : public Keyspace {
   static constexpr std::size_t kInline = 16;  // stripes held without a heap allocation
 
   [[nodiscard]] Store& table_of(std::string_view key) const;
+  [[nodiscard]] Store& table_of_hash(std::uint64_t hash) const;
   [[nodiscard]] bool holds(std::size_t stripe) const noexcept;
   [[nodiscard]] std::span<const std::uint32_t> stripes() const noexcept;
 

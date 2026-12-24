@@ -112,7 +112,7 @@ class EventLoopTest : public ::testing::Test {
 
   coreshard::cmd::CommandTable table_ = coreshard::cmd::make_command_table();
   coreshard::store::StripedStore store_{64};
-  coreshard::server::LockedDispatcher dispatcher_{table_, store_};
+  coreshard::server::LockedDispatcher dispatcher_{table_, store_, {}};
 };
 
 TEST_F(EventLoopTest, ServesATcpClient) {
@@ -234,13 +234,27 @@ class FileLimitGuard {
 // Out of descriptors, accept4() fails with EMFILE while the client waits in the backlog. With
 // level-triggered epoll the loop must stop watching the listener, or it would wake up for it in a
 // busy loop; once a connection closes, it accepts again.
+//
+// The asan preset's UBSan vptr check remembers each pair of static type and object type it has
+// verified. To verify a new pair it first writes the object's vtable to a pipe (an unreadable
+// address then gives EFAULT, not a crash); at the file limit pipe() fails, and UBSan reports a bad
+// object. So the limited block may only run code that already ran with descriptors to spare: the
+// warm-up client takes the loop once through accepting, serving and closing, and every iteration
+// ends with the timers. Under Clang, LockedDispatcher::run_timers was the first code to check
+// LockedDispatcher as itself; GCC already did when the fixture constructed it.
 TEST_F(EventLoopTest, PausesAcceptingWhileOutOfFileDescriptors) {
   EventLoop loop(dispatcher_, listener());
+  {
+    UniqueFd warm_up = connect_to(loop.port());
+    ASSERT_EQ(exchange(loop, warm_up, "PING\r\n", 7), "+PONG\r\n");
+    warm_up.reset();
+    ASSERT_TRUE(run_until(loop, [&] { return loop.connection_count() == 0; }));
+  }
   UniqueFd first = connect_to(loop.port());
   const UniqueFd second = connect_to(loop.port());  // both wait in the backlog
   {
-    const FileLimitGuard limit;
-    limit.allow_one_more();  // room for `first`'s server-side socket, none for `second`'s
+    const FileLimitGuard limit;  // from here, nothing may run for the first time (see above)
+    limit.allow_one_more();      // room for `first`'s server-side socket, none for `second`'s
     EXPECT_TRUE(run_until(loop, [&] { return !loop.accepting(); }));
     EXPECT_EQ(loop.connection_count(), 1U);
     first.reset();  // the loop sees the client leave, closes its socket, and resumes

@@ -266,7 +266,7 @@ TEST(StringCommands, AppendCreatesOrExtendsAndKeepsTheTtl) {
 TEST(StringCommands, AppendStopsAtTheLargestBulkString) {
   CommandHarness h;
   constexpr std::size_t kLimit = coreshard::resp::kMaxBulkBytes;  // 64 MiB
-  h.store().insert_or_assign("k", coreshard::store::Value{.bytes = std::string(kLimit - 1, 'x')});
+  h.store().insert_or_assign("k", std::string(kLimit - 1, 'x'), coreshard::store::kNoExpiry);
   EXPECT_EQ(h.run({"APPEND", "k", "y"}), ":" + std::to_string(kLimit) + "\r\n");  // fits exactly
   EXPECT_EQ(h.run({"APPEND", "k", "z"}),
             "-ERR string exceeds maximum allowed size (proto-max-bulk-len)\r\n");

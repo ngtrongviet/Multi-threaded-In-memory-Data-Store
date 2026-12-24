@@ -10,7 +10,8 @@ this file records what was built, why, and what was learned along the way.
 | M2: differential testing against Redis | done, tag `m2` |
 | M3: multi-threaded server, striped locks | done, tag `m3` |
 | M4: shared-nothing message passing | done, tag `m4` |
-| M5: custom hash table, incremental rehash and expiry | next |
+| M5: custom hash table, incremental rehash and expiry | done, tag `m5` |
+| M6: load generator and benchmark suite | next |
 
 ## Code layout
 
@@ -31,7 +32,7 @@ this file records what was built, why, and what was learned along the way.
 | Preset | Compiler | Optimisation and instrumentation | Used for |
 | --- | --- | --- | --- |
 | `debug` | GCC 13 | `-g` | development |
-| `release` | GCC 13 | `-O2 -g -DNDEBUG -fno-omit-frame-pointer` | benchmarks, profiling |
+| `release` | GCC 13 | `-O2 -g -DNDEBUG -fno-omit-frame-pointer` | benchmarks (the only build of `bench/micro`), profiling |
 | `asan` | Clang 18 | `-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all` | memory errors, UB |
 | `tsan` | Clang 18 | `-O1 -g -fsanitize=thread` | data races |
 | `fuzz` | Clang 18 | `-O1 -g -fsanitize=fuzzer-no-link,address` | libFuzzer targets (from M1) |
@@ -285,8 +286,77 @@ moments that differ slightly from shard to shard.
 - At most 64 shards: there are N × (N − 1) rings, 4,032 of them at 64.
 - `--mode` still defaults to `locked`, so nothing that ran before changed behaviour.
 
+## Storage: Dict and expiry (M5)
+
+Both modes now keep keys in `Dict` (`src/store/dict.*`), a chained hash table built like
+Redis's, instead of `std::unordered_map`, and expire them actively from a min-heap of deadlines
+(`src/store/expiry.*`). `Store` puts the two together; locked mode has one per stripe, sn mode
+one per shard. Command handlers saw none of this change: they still go through `Keyspace`.
+
+**The table.** Each key is an `Entry {hash, key, value, expire_at_ms, ttl_version, next}`,
+allocated on its own and chained from its bucket. The bucket is the hash's low bits; shards and
+stripes use the high bits, so the two choices stay independent. Keeping the 64-bit hash means
+moving an entry never hashes its key again, and a lookup compares hashes before bytes.
+
+**Growing without stopping.** When the entries reach the bucket count (load factor 1), `Dict`
+allocates a second bucket array twice the size and starts moving buckets into it, one per
+insert, find or erase, plus as many as fit in 1 ms whenever the event loop is idle. Until the
+move is over, lookups try the old array, then the new one, and new keys go into the new one; when
+the old array is empty, it's freed and the arrays swap. No operation pays for the whole move. A
+std::unordered_map relinks every node inside the one insert that crosses its load factor, a
+pause that grows with the table (the growth benchmark below measures it); here each operation
+moves one bucket, about one entry.
+
+- Entries never move: a move relinks them. An `Entry*` a command holds stays valid until its
+  key is erased, however much the table grows meanwhile.
+- The bucket arrays come from `calloc`, not `new[]()`. glibc maps large blocks fresh from the
+  kernel, whose pages are already zero, so allocating 16M buckets (128 MiB) writes nothing; each
+  page costs a fault on first touch, spread over the rehash. `new[]()` would write all 128 MiB
+  inside one insert, tens of milliseconds, the very stall the design exists to avoid.
+- What's left of the pause is freeing the old array when a rehash ends: `munmap` hands a 64 MiB
+  array's 16,384 pages back to the kernel in one call, a few milliseconds. M7 could return the
+  array piece by piece (`madvise`) as the move passes it; the spec leaves optimisation to M7.
+- The table never shrinks: the spec's API (`find`, `insert_or_assign`, `erase`, `size`,
+  `clear`, `rehashing()`) has no shrink, and only FLUSHALL gives the memory back.
+
+**Chaining against open addressing.** `absl::flat_hash_map` stores entries inline in one array
+and probes it, so a lookup touches fewer cache lines and an insert allocates nothing; chaining
+pays an allocation per key and a pointer hop per lookup. But an open-addressing table must move
+every entry into its new array at once. The growth benchmark puts numbers on both sides: insert
+and find throughput, and p50, p99, p99.9 and max latency per insert while each table grows to
+10M keys (`bench/micro/dict_bench.cpp`, recorded in `results/notes.md`). Each table hashes with
+XXH3 there, so the comparison is of the tables alone.
+
+**Expiry.** Lazy expiry stays (an access finds an expired key and deletes it); active expiry now
+reclaims keys that nothing reads. Every key with an expiry time has a `{expire_at_ms, key,
+ttl_version}` item in the min-heap. A TTL change doesn't look for the old item, which would cost
+O(n): it pushes a new one and gives the entry a new version, so the old item goes stale. A popped
+item counts only if its key still exists with the same version (lazy invalidation).
+
+- Versions come from one counter per `Dict`, not one per entry. A per-entry counter restarts
+  when a key is deleted and set again, so the new key could match a stale item of the old one
+  and expire at the old time. A unit test plants exactly that case.
+- Each key with an expiry time has exactly one current item, so the heap's stale items are
+  `size − keys_with_expiry`. When they're more than half, the heap is rebuilt from the current
+  ones: the heap stays below twice the keys with an expiry time, however often TTLs change.
+  Each rebuild removes at least as many items as it keeps, so it costs O(1) per TTL change on
+  average, but all at once: unlike the rehash, it isn't spread out.
+- An `Entry`'s expiry time has no public setter. Commands change it through
+  `Keyspace::set_expiry()`, so no TTL change can miss the heap.
+
+**Timers in the event loop** (spec §3, step 6). After each iteration's replies have gone out, the
+dispatcher runs active expiry (until the earliest deadline is still to come, or 1 ms) and, if
+the iteration had nothing else to do, the rehash (1 ms). Then it tells the loop how long it may
+sleep: not at all while work is left, otherwise until the next deadline is 1 ms past (a key is
+alive at its expiry time), and never more than 100 ms. In sn mode a shard with no deadlines
+sleeps until something happens, since only its own thread gives its keys expiry times. In locked
+mode every thread can give any stripe a deadline, so each thread looks after a share of the
+stripes (every N-th), locks one at a time, runs a round at most once per millisecond while busy,
+and looks again at least every 100 ms, as Redis's active expiry does (hz 10). A thread nobody
+connects to must still run its share: the loop's first iteration runs the timers rather than
+sleeping until an event (bug 2 in `docs/TESTING.md`).
+
 ## Still to write
 
 - M1: the RESP parser model, the connection and event loop, the command table.
 - M2: the differential test and what it found.
-- M5: the hash table's incremental rehash and the expiry heap.

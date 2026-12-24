@@ -24,11 +24,11 @@ namespace coreshard::cmd {
 namespace {
 
 void get_command(Args args, Context& ctx) {
-  const store::Value* const value = ctx.store.find(args[1], ctx.clock.now_ms());
-  if (value == nullptr) {
+  const store::Entry* const entry = ctx.store.find(args[1], ctx.clock.now_ms());
+  if (entry == nullptr) {
     resp::write_null_bulk(ctx.out);
   } else {
-    resp::write_bulk(ctx.out, value->bytes);
+    resp::write_bulk(ctx.out, entry->value());
   }
 }
 
@@ -92,9 +92,8 @@ void set_command(Args args, Context& ctx) {
       return;
     }
   }
-  // A new Value replaces the old one whole, so a SET without EX or PX also removes any TTL.
-  ctx.store.insert_or_assign(
-      args[1], store::Value{.bytes = std::string(args[2]), .expire_at_ms = expire_at_ms});
+  // The value and the expiry time are both replaced: a SET without EX or PX removes any TTL.
+  ctx.store.insert_or_assign(args[1], std::string(args[2]), expire_at_ms);
   resp::write_ok(ctx.out);
 }
 
@@ -103,11 +102,11 @@ void mget_command(Args args, Context& ctx) {
   const std::int64_t now = ctx.clock.now_ms();
   resp::write_array_header(ctx.out, args.size() - 1);
   for (const std::string_view key : args.subspan(1)) {
-    const store::Value* const value = ctx.store.find(key, now);
-    if (value == nullptr) {
+    const store::Entry* const entry = ctx.store.find(key, now);
+    if (entry == nullptr) {
       resp::write_null_bulk(ctx.out);
     } else {
-      resp::write_bulk(ctx.out, value->bytes);
+      resp::write_bulk(ctx.out, entry->value());
     }
   }
 }
@@ -121,7 +120,7 @@ void mset_command(Args args, Context& ctx) {
     return;
   }
   for (std::size_t i = 1; i < args.size(); i += 2) {
-    ctx.store.insert_or_assign(args[i], store::Value{.bytes = std::string(args[i + 1])});
+    ctx.store.insert_or_assign(args[i], std::string(args[i + 1]), store::kNoExpiry);
   }
   resp::write_ok(ctx.out);
 }
@@ -130,10 +129,10 @@ void mset_command(Args args, Context& ctx) {
 // counting as 0, and replies with the result. The value is updated in place, so the key keeps
 // its TTL, as in Redis.
 void add_to_integer(std::string_view key, std::int64_t delta, Context& ctx) {
-  store::Value* const value = ctx.store.find(key, ctx.clock.now_ms());
+  store::Entry* const entry = ctx.store.find(key, ctx.clock.now_ms());
   std::int64_t current = 0;
-  if (value != nullptr) {
-    const std::optional<std::int64_t> parsed = parse_int64(value->bytes);
+  if (entry != nullptr) {
+    const std::optional<std::int64_t> parsed = parse_int64(entry->value());
     if (!parsed) {
       resp::write_error(ctx.out, kErrNotInteger);
       return;
@@ -149,10 +148,10 @@ void add_to_integer(std::string_view key, std::int64_t delta, Context& ctx) {
   const auto [end, error] = std::to_chars(digits.data(), digits.data() + digits.size(), *sum);
   assert(error == std::errc{});
   const std::string_view text(digits.data(), static_cast<std::size_t>(end - digits.data()));
-  if (value != nullptr) {
-    value->bytes.assign(text);
+  if (entry != nullptr) {
+    entry->value().assign(text);
   } else {
-    ctx.store.insert_or_assign(key, store::Value{.bytes = std::string(text)});
+    ctx.store.insert_or_assign(key, std::string(text), store::kNoExpiry);
   }
   resp::write_integer(ctx.out, *sum);
 }
@@ -188,25 +187,25 @@ void decrby_command(Args args, Context& ctx) {
 // the largest bulk string a client may send, 64 MiB; Redis applies its own limit,
 // proto-max-bulk-len (512 MB), the same way.
 void append_command(Args args, Context& ctx) {
-  store::Value* const value = ctx.store.find(args[1], ctx.clock.now_ms());
-  if (value == nullptr) {
-    const store::Value& created =
-        ctx.store.insert_or_assign(args[1], store::Value{.bytes = std::string(args[2])});
-    resp::write_integer(ctx.out, static_cast<std::int64_t>(created.bytes.size()));
+  store::Entry* const entry = ctx.store.find(args[1], ctx.clock.now_ms());
+  if (entry == nullptr) {
+    const store::Entry& created =
+        ctx.store.insert_or_assign(args[1], std::string(args[2]), store::kNoExpiry);
+    resp::write_integer(ctx.out, static_cast<std::int64_t>(created.value().size()));
     return;
   }
-  if (value->bytes.size() + args[2].size() > resp::kMaxBulkBytes) {
+  if (entry->value().size() + args[2].size() > resp::kMaxBulkBytes) {
     resp::write_error(ctx.out, "ERR string exceeds maximum allowed size (proto-max-bulk-len)");
     return;
   }
-  value->bytes.append(args[2]);
-  resp::write_integer(ctx.out, static_cast<std::int64_t>(value->bytes.size()));
+  entry->value().append(args[2]);
+  resp::write_integer(ctx.out, static_cast<std::int64_t>(entry->value().size()));
 }
 
 void strlen_command(Args args, Context& ctx) {
-  const store::Value* const value = ctx.store.find(args[1], ctx.clock.now_ms());
+  const store::Entry* const entry = ctx.store.find(args[1], ctx.clock.now_ms());
   resp::write_integer(ctx.out,
-                      value == nullptr ? 0 : static_cast<std::int64_t>(value->bytes.size()));
+                      entry == nullptr ? 0 : static_cast<std::int64_t>(entry->value().size()));
 }
 
 // Arity, flags and key positions as in Redis's command table.

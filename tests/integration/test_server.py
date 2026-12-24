@@ -109,6 +109,20 @@ def test_ten_thousand_pipelined_commands(client):
         assert pipe.execute() == [str(i).encode() for i in range(10_000)]
 
 
+# Spec M5 task 6: active expiry. Keys whose time is up leave the keyspace with nobody reading
+# them, so DBSIZE drops by itself; nothing is sent while they expire.
+def test_keys_expire_without_being_read(client):
+    with client.pipeline(transaction=False) as pipe:
+        for i in range(1_000):
+            pipe.set(f"short:{i}".encode(), b"v", px=100)
+        pipe.set(b"long", b"v")
+        pipe.execute()
+    assert client.dbsize() == 1_001
+    time.sleep(0.6)  # 100 ms to expire, then at most 100 ms until every loop has looked
+    assert client.dbsize() == 1
+    assert client.get(b"long") == b"v"
+
+
 # Spec: a 10 MB value.
 def test_ten_megabyte_value(client):
     value = os.urandom(TEN_MIB)
