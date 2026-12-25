@@ -12,6 +12,9 @@ add_executable(coreshard_tests
   expiry_test.cpp
   fd_test.cpp
   integer_test.cpp
+  loadgen_engine_test.cpp
+  loadgen_resp_test.cpp
+  loadgen_stats_test.cpp
   loop_test.cpp
   mailbox_test.cpp
   options_test.cpp
@@ -26,7 +29,7 @@ add_executable(coreshard_tests
   spsc_queue_test.cpp
   store_test.cpp
   striped_store_test.cpp)
-target_link_libraries(coreshard_tests PRIVATE coreshard_core GTest::gtest_main)
+target_link_libraries(coreshard_tests PRIVATE coreshard_core coreshard_loadgen GTest::gtest_main)
 coreshard_enable_warnings(coreshard_tests)
 
 include(GoogleTest)

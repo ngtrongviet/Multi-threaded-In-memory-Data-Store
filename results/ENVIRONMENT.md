@@ -113,3 +113,15 @@ CPU NODE SOCKET CORE L1d:L1i:L2:L3 ONLINE
  12    0      0   12 12:12:12:0       yes
  13    0      0   13 13:13:13:0       yes
 ```
+
+## Benchmark tools (M6)
+
+Recorded on 2026-12-25. Every benchmark run also stores these in its `run.json`.
+
+```text
+memtier_benchmark v=2.6.2 sha=00000000:0 bits=64 libevent=2.1.12-stable openssl=OpenSSL 3.0.13 30 Jan 2024 prometheus=yes
+Redis server v=8.12.2 sha=00000000:1 malloc=jemalloc-5.3.0 bits=64 build=45cb64290a692cbf
+Python 3.12.3
+matplotlib      3.11.2
+PyYAML          6.0.3
+```

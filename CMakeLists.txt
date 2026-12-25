@@ -83,6 +83,10 @@ target_link_libraries(coreshard-server PRIVATE coreshard_core)
 coreshard_enable_warnings(coreshard-server)
 
 # -----------------------------------------------------------------------------------------------
+# coreshard-loadgen: the open-loop load generator (spec M6), with its own library for the tests.
+add_subdirectory(tools/loadgen)
+
+# -----------------------------------------------------------------------------------------------
 # Tests: everything registered below runs with `ctest --preset <name>`.
 enable_testing()
 add_subdirectory(tests/unit)

@@ -4,13 +4,14 @@ Redis; then resident memory (RSS) per key for both, and Redis's own used_memory 
 
     python3 bench/memory_per_key.py [--keys 10000000] [--value-size 64]
         [--server build/release/coreshard-server] [--server-args "--threads 1"]
-        [--redis redis-server]
+        [--redis redis-server] [--json out.json]
 
 Keys are key:0000000000 up to the key count (14 bytes each), each value --value-size bytes, loaded
 with pipelined MSETs of 100 pairs. RSS is read after the load: VmRSS from /proc for coreshard, and
 Redis's own used_memory_rss. It includes the allocator's free lists and the server's baseline of a
 few MiB, which is nothing at 10M keys. used_memory is what Redis's allocator reports as in use, so
-it leaves out fragmentation. Prints a Markdown table, ready for results/notes.md.
+it leaves out fragmentation. Prints a Markdown table, ready for results/notes.md; --json also
+writes the rows for bench/plot.py (figure F5).
 
 Standard library only. Each server runs alone, one after the other, on a free port.
 """
@@ -18,6 +19,7 @@ Standard library only. Each server runs alone, one after the other, on a free po
 from __future__ import annotations
 
 import argparse
+import json
 import shlex
 import shutil
 import socket
@@ -187,6 +189,7 @@ def main() -> int:
         help='extra coreshard arguments (default: "--threads 1")',
     )
     parser.add_argument("--redis", default="redis-server")
+    parser.add_argument("--json", type=Path, help="also write the rows here, for bench/plot.py")
     args = parser.parse_args()
     if shutil.which(args.redis) is None and not Path(args.redis).exists():
         sys.exit(f"no {args.redis}: install Redis, or pass --redis /path/to/redis-server")
@@ -211,6 +214,18 @@ def main() -> int:
     redis_name = version_of([args.redis]).replace("Redis server v=", "Redis ").split(" sha=")[0]
     rows.append(measure(redis_name, redis_argv, port, args.keys, args.value_size, True))
 
+    if args.json is not None:
+        rows_json = [
+            {
+                "name": row.name,
+                "keys": row.keys,
+                "value_size": args.value_size,
+                "rss_bytes": row.rss_bytes,
+                "used_memory": row.used_memory,
+            }
+            for row in rows
+        ]
+        args.json.write_text(json.dumps(rows_json, indent=2) + "\n")
     mib = 1024 * 1024
     print(f"Memory per key: {args.keys:,} keys of 14 bytes, values of {args.value_size} bytes.\n")
     print("| Server | RSS (MiB) | RSS per key (bytes) | used_memory per key (bytes) |")
