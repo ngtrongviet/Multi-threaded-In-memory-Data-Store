@@ -11,7 +11,8 @@ this file records what was built, why, and what was learned along the way.
 | M3: multi-threaded server, striped locks | done, tag `m3` |
 | M4: shared-nothing message passing | done, tag `m4` |
 | M5: custom hash table, incremental rehash and expiry | done, tag `m5` |
-| M6: load generator and benchmark suite | next |
+| M6: load generator and benchmark suite | done, tag `m6` |
+| M7: profiling, optimisation, docs, v1.0 | next |
 
 ## Code layout
 
@@ -355,6 +356,57 @@ stripes (every N-th), locks one at a time, runs a round at most once per millise
 and looks again at least every 100 ms, as Redis's active expiry does (hz 10). A thread nobody
 connects to must still run its share: the loop's first iteration runs the timers rather than
 sleeping until an event (bug 2 in `docs/TESTING.md`).
+
+## Load generator and benchmark suite (M6)
+
+The benchmarks get a tool of their own for latency, and a harness that turns one command into
+every figure. `docs/BENCHMARKS.md` describes the method; this section, the design choices.
+
+**Why a load generator of our own.** memtier, the standard tool, measures throughput well but is
+closed loop: each connection sends its next request when the last reply arrives, so a server
+stall slows the sender down, and the requests that would have queued behind the stall are never
+sent, so their latency is never measured (coordinated omission). `coreshard-loadgen`
+(`tools/loadgen`) sends on a schedule instead. memtier stays for throughput, where closed loop is
+the right model, and checks the new tool at low load, where the two must agree.
+
+- **Threads and connections:** T threads, each with its own epoll instance and C connections,
+  share nothing while running, like the server's loops. Each records into its own HdrHistogram,
+  without locks or atomics on the hot path; the histograms are merged once, at the end, and a test
+  checks that merging loses nothing.
+- **The schedule:** each connection's send times are a Poisson process at R / (T × C), fixed by
+  the run's seed alone (`derive_seed` gives every connection its own stream). The times never
+  depend on replies; that is what makes the load open loop.
+- **Latency from the intended time:** a request goes out at its scheduled time, or as soon as its
+  connection's pipeline has room, and its latency runs from the scheduled time. Time spent waiting
+  for a full pipeline is the server's doing, so latency includes it.
+- **Send lag measures the tool, not the server:** actual minus intended send time, counted from
+  when the pipeline last got room. Sleeping in `epoll_pwait2` with a nanosecond timeout and 1 ns
+  of timer slack (Linux adds 50 µs by default) keeps it to tens of microseconds; a run with a p99
+  over 1 ms is invalid, as is one where a thread runs above 90% CPU.
+- **Nothing is lost at the window's edges:** requests due during the warm-up are sent but not
+  measured; after the measured window, requests already due in it are still sent and waited for,
+  up to `--drain` seconds. Any left then are counted as unfinished, which invalidates the run:
+  an overloaded server shows up as invalid, not as a quietly lower latency.
+- **Deterministic randomness:** keys, commands and send times come from xoshiro256** with
+  conversions written out, because the standard library's distributions differ between
+  implementations. Zipf ranks use YCSB's generator, whose two most frequent ranks are exact and
+  whose rank 1 the unit tests check against theory.
+- **Replies:** a RESP2 scanner of its own (`tools/loadgen/reply.cpp`) only finds where each reply
+  ends and whether it is an error, and shares no code with the server's parser under test.
+
+**The harness.** `bench/matrix.yaml` lists groups of points (system, cores, tool, workload, key
+distribution, pipeline depth), one group per figure or table, and profiles that pick groups.
+`bench/run_matrix.py` runs a profile; a point asked for by two groups runs once.
+
+- Every repetition starts the system fresh, pinned with `taskset`, preloads the keys and checks
+  `DBSIZE`, so no run inherits another's memory state.
+- The repetitions run in an order shuffled with the matrix's seed, so drift over the hours of a
+  run spreads across systems instead of favouring the one measured first.
+- Validity is checked per repetition and a failed one is retried, up to three attempts; the raw
+  output of every attempt is kept.
+- `bench/plot.py` reads only each repetition's `result.json`, which `run_matrix.py` writes in one
+  format for both tools. It draws the figures and writes the tables into `docs/BENCHMARKS.md`, so
+  the text and the figures can't disagree.
 
 ## Still to write
 

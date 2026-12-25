@@ -7,7 +7,10 @@
 # threads (spec M3 and M4). The release, asan and tsan jobs run the stress tests (tests/stress):
 # lost updates in both modes, sn mode's invariants, and both again with rings of 8 messages. The
 # release job also builds the micro-benchmarks (bench/micro, spec M5), checks them with clang-tidy
-# and runs them at 1,000 keys.
+# and runs them at 1,000 keys, and runs the benchmark pipeline (bench/run_matrix.py, then
+# bench/plot.py, spec M6) end to end on its smoke profile. Every build includes the load generator
+# (tools/loadgen); its unit tests run with the rest, and tests/integration drives it against the
+# server.
 name: CI
 
 on:
@@ -136,13 +139,28 @@ jobs:
         # recorded ones come from a pinned local run (results/notes.md).
         run: build/release/bench/micro/dict_bench --benchmark_filter='/1000$' --benchmark_min_time=0.01s
 
+      - name: Benchmark pipeline smoke run (run_matrix.py smoke profile, then plot.py)
+        if: matrix.preset == 'release'
+        # Proves bench/run_matrix.py and bench/plot.py work from a clean checkout: coreshard in both
+        # modes, coreshard-loadgen standing in for memtier, tiny runs and relaxed limits. Its
+        # numbers mean nothing on a shared runner; the real ones come from make bench-all.
+        run: |
+          venv="${RUNNER_TEMP:-/tmp}/bench-venv"
+          python3 -m venv "$venv"
+          "$venv/bin/pip" install --quiet --disable-pip-version-check -r bench/requirements.txt
+          runs="${RUNNER_TEMP:-/tmp}/bench-runs"
+          "$venv/bin/python" bench/run_matrix.py --profile smoke --out "$runs"
+          "$venv/bin/python" bench/plot.py "$(ls -d "$runs"/*-smoke-*)" \
+            --out "${RUNNER_TEMP:-/tmp}/bench-figures" --no-docs
+          ls -l "${RUNNER_TEMP:-/tmp}/bench-figures"
+
       - name: Static analysis (clang-tidy 18)
         if: matrix.preset == 'asan' || matrix.preset == 'fuzz' || matrix.preset == 'release'
         run: |
-          # A compile database only covers what its build compiles: asan's covers src/ and tests/;
-          # only the fuzz build compiles fuzz/, and only the release build compiles bench/.
+          # A compile database only covers what its build compiles: asan's covers src/, tests/
+          # and tools/; only the fuzz build compiles fuzz/, and only the release build, bench/.
           case "${{ matrix.preset }}" in
-            asan) paths='(src|tests)/' ;;
+            asan) paths='(src|tests|tools)/' ;;
             fuzz) paths='fuzz/' ;;
             *) paths='bench/' ;;
           esac

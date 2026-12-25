@@ -1,0 +1,112 @@
+# The benchmark matrix (spec M6 task 5, §8 Method). Each group asks for points: one system on some
+# server cores, measured by one tool with one workload and key distribution. A point that several
+# groups ask for runs once (the 4-core uniform runs serve F1 and F3). A profile picks groups and
+# may narrow them or change settings. bench/run_matrix.py runs a profile; bench/plot.py turns the
+# run into results/figures and the tables in docs/BENCHMARKS.md.
+
+cpus:
+  # Server CPUs by core count, then the load generators' CPUs. CPUs 0 and 1 are left to everything
+  # else: this harness, WSL2's own processes and the kernel's housekeeping threads. (Loopback
+  # packets are processed on the CPU that sends them, so that work stays on the server's and the
+  # client's own CPUs.) The Core Ultra 5 225H has no SMT, so no two vCPUs are hyperthread siblings.
+  server: {1: "2", 2: "2,3", 4: "2-5"}
+  client: "6-13"
+
+client:
+  threads: 8        # memtier --threads / coreshard-loadgen --threads: one per client CPU
+  connections: 32   # in total: 8 per server thread at 4 cores (spec §8: at least 8 per thread)
+
+timing:
+  warmup_s: 10      # spec §8: preload, 10 s warm-up, 60 s measured, 5 times
+  measure_s: 60
+  repeats: 5
+  drain_s: 5        # coreshard-loadgen: time after the window for requests due in it
+
+seed: 20260108      # the order of the runs and every coreshard-loadgen schedule derive from it
+
+limits:             # a repetition that breaks one is invalid and runs again (spec §8 Method 7)
+  client_cpu: 0.90        # no client thread above 90% CPU: else the client is the bottleneck
+  send_lag_p99_us: 1000   # coreshard-loadgen kept to its schedule (spec M6 task 4)
+
+systems:  # label: in legends ("Redis" gains its version); note: what a figure's note says of it
+  coreshard-sn: {kind: coreshard, mode: sn, label: "coreshard sn"}
+  coreshard-locked: {kind: coreshard, mode: locked, label: "coreshard locked"}
+  redis:
+    kind: redis
+    label: "Redis, io-threads = cores"
+    note: "Redis is Redis with io-threads set to the core count (1: classic single-threaded)"
+  redis-n:
+    kind: redis-n
+    label: "N × Redis (client-side sharding)"
+    note: "N × Redis is one single-threaded Redis per core, each serving its own range of keys"
+
+groups:
+  F1:  # throughput against cores; every system; closed loop, pipeline depth 16 (spec §8)
+    tool: memtier
+    systems: [coreshard-sn, coreshard-locked, redis, redis-n]
+    cores: [1, 2, 4]
+    workloads: [B]
+    distributions: [uniform]
+    pipeline: 16
+  F2:  # latency against offered load at 4 cores; open loop, depth 1 (spec §8)
+    tool: loadgen
+    systems: [coreshard-sn, coreshard-locked, redis]
+    cores: [4]
+    workloads: [B]
+    distributions: [uniform]
+    pipeline: 1
+    # The offered loads are fractions of this point's median: the closed-loop maximum with the
+    # same connections at the same depth, which an open-loop run at depth 1 can't exceed.
+    peak: {tool: memtier, pipeline: 1}
+    loads: [0.1, 0.3, 0.5, 0.7, 0.8, 0.9, 0.95]
+  F3:  # throughput against Zipf theta at 4 cores
+    tool: memtier
+    systems: [coreshard-sn, coreshard-locked, redis]
+    cores: [4]
+    workloads: [B]
+    distributions: [uniform, zipf-0.9, zipf-0.99]
+    pipeline: 16
+  hop:  # spec §8 question 4: a cross-shard hop's cost, one GET against an MGET of 10 (a table)
+    tool: memtier
+    systems: [coreshard-sn, coreshard-locked, redis]
+    cores: [4]
+    workloads: [C, M]
+    distributions: [uniform]
+    pipeline: 16
+  validate:  # spec M6 task 4: at low load, coreshard-loadgen's p50 within ~10% of memtier's
+    tools: [memtier-rate, loadgen]  # memtier-rate: memtier held to the same rate
+    systems: [coreshard-sn]
+    cores: [4]
+    workloads: [C]
+    distributions: [uniform]
+    pipeline: 1
+    rate: 1000
+    client: {threads: 1, connections: 4}
+  micro:  # F4 and F5, once each: dict_bench's growth to 10M keys and bench/memory_per_key.py
+    dict_bench: {filter: "Growth"}  # pinned to the smallest server's CPU (2)
+    memory_per_key: {keys: 10000000}
+
+profiles:
+  all:    # make bench-all: every figure and table; about 5.5 hours
+    groups: [F1, F2, F3, hop, validate, micro]
+  cv:     # make bench-cv: the CV numbers (spec M6 task 1); about 50 minutes
+    groups: [F1]
+    systems: [coreshard-sn, coreshard-locked, redis]
+    cores: {coreshard-sn: [1, 2, 4], coreshard-locked: [1, 2, 4], redis: [1, 4]}
+  quick:  # make bench-quick: a 2-minute sanity check, compared with bench/quick_baseline.json
+    groups: [F1, F2]
+    systems: [coreshard-sn]
+    cores: [4]
+    loads: [0.5]
+    timing: {warmup_s: 2, measure_s: 5, repeats: 3}  # medians of 3: one run alone is too noisy
+  smoke:  # CI: the whole pipeline on a small runner, with coreshard-loadgen standing in for memtier
+    groups: [F1, F2]
+    systems: [coreshard-sn, coreshard-locked]
+    cores: [1, 2]    # replaces every group's cores
+    loads: [0.5]
+    tools: {memtier: loadgen-closed}
+    cpus: auto
+    client: {threads: 1, connections: 8}
+    data: {keys: 20000}
+    timing: {warmup_s: 0.5, measure_s: 1, repeats: 2, drain_s: 2}
+    limits: {client_cpu: 1.01, send_lag_p99_us: 1000000}  # a shared runner's numbers mean nothing
