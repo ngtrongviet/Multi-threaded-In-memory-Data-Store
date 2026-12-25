@@ -110,3 +110,18 @@ coreshard sn, 4 cores, workload B (the F1 headline): 861,971 requests/s median o
 | Redis 8.12.2, io-threads = cores | 4 | 1,431,421 | 1,101,366 to 1,481,329 | 0.25 | 5 |
 
 coreshard sn, 4 cores, workload B (the F1 headline): 1,256,588 requests/s median over 5 runs, coefficient of variation 11.8% (5% or more: too noisy, see the method's caveats).
+
+### 2026-12-25, run `20261225-201515-cv-64dd989`
+
+| System | Cores | Throughput (req/s, median) | Range | Scaling efficiency | Runs |
+| --- | --- | --- | --- | --- | --- |
+| coreshard sn | 1 | 598,397 | 595,991 to 602,098 | 1.00 | 5 |
+| coreshard sn | 2 | 662,344 | 655,840 to 667,368 | 0.55 | 5 |
+| coreshard sn | 4 | 789,993 | 764,265 to 808,543 | 0.33 | 5 |
+| coreshard locked | 1 | 569,178 | 561,965 to 581,319 | 1.00 | 5 |
+| coreshard locked | 2 | 1,042,126 | 822,986 to 1,060,697 | 0.92 | 5 |
+| coreshard locked | 4 | 1,436,451 | 1,379,398 to 1,473,773 | 0.63 | 5 |
+| Redis 8.12.2, io-threads = cores | 1 | 778,593 | 775,523 to 798,672 | 1.00 | 5 |
+| Redis 8.12.2, io-threads = cores | 4 | 805,226 | 801,706 to 810,203 | 0.26 | 5 |
+
+coreshard sn, 4 cores, workload B (the F1 headline): 789,993 requests/s median over 5 runs, coefficient of variation 2.1% (under 5%: repeatable).
