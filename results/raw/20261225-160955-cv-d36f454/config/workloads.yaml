@@ -1,0 +1,22 @@
+# Request mixes and key distributions (spec M6 task 3, §8 Workloads). bench/run_matrix.py turns
+# each into memtier and coreshard-loadgen arguments, so every system and both tools run the same
+# mixes over the same data.
+
+data:
+  keys: 1000000      # preloaded before every repetition
+  first_key: 1       # ids 1..1,000,000: memtier's Zipf pattern only draws ids above 0
+  key_prefix: "key:" # key:1 ... key:1000000, as memtier names them with --key-prefix=key:
+  value_size: 64     # bytes. The 1 KiB variant was cut (spec §12 cut 6, README "Future work")
+
+workloads:
+  A: {description: "50% GET, 50% SET", get: 50, set: 50}
+  B: {description: "95% GET, 5% SET", get: 95, set: 5}
+  C: {description: "100% GET", get: 100}
+  M: {description: "MGET of 10 keys", mget: 100, mget_keys: 10}
+
+# theta > 0 selects Zipf: memtier --key-pattern=Z:Z --key-zipf-exp=theta, coreshard-loadgen
+# --distribution zipf (YCSB's generator). Theta 1.2 was cut (spec §12 cut 5).
+distributions:
+  uniform: {theta: 0}
+  zipf-0.9: {theta: 0.9}
+  zipf-0.99: {theta: 0.99}
