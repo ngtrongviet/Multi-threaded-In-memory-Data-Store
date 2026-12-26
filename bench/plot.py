@@ -3,6 +3,7 @@
 
     python3 bench/plot.py --latest all              # the newest run of profile "all"
     python3 bench/plot.py results/raw/<run-id>      # a given run
+    python3 bench/plot.py --latest validate --out build/bench-validate --no-docs   # a check run
         [--out results/figures] [--no-docs]
 
 Writes results/figures/F1-F5 as PNG (throughput against cores, latency against offered load,
@@ -126,6 +127,8 @@ class Summary:
     cv: float | None = None  # coefficient of variation of the throughput
     latency: dict[str, tuple[float, float, float]] = field(default_factory=dict)  # (med, lo, hi)
     closed_latency: dict[str, float] = field(default_factory=dict)  # medians, cross-check only
+    from_send: dict[str, float] = field(default_factory=dict)  # medians, timed from the send
+    send_lag: dict[str, float] = field(default_factory=dict)  # medians, coreshard-loadgen's own
     offered: float | None = None
 
 
@@ -172,6 +175,13 @@ def summarize(results: list[dict[str, Any]]) -> Summary:
         ]
         if closed:
             summary.closed_latency[key] = statistics.median(closed)
+        for name, target in (
+            ("latency_from_send_us", summary.from_send),
+            ("send_lag_us", summary.send_lag),
+        ):
+            found = [float(r[name][key]) for r in valid if key in (r.get(name) or {})]
+            if found:
+                target[key] = statistics.median(found)
     offered = [float(r["offered_rps"]) for r in valid if r.get("offered_rps")]
     summary.offered = statistics.median(offered) if offered else None
     return summary
@@ -191,16 +201,19 @@ def load_run(path: Path) -> Run:
 
 
 def latest(profile: str) -> Path:
+    """The newest run of `profile`: in results/raw, or in build/bench-runs for a check profile
+    (quick, smoke, validate), whose runs never go into results/."""
     runs = sorted(
         (
             p
-            for p in (REPO_ROOT / "results/raw").glob(f"*-{profile}-*")
+            for folder in ("results/raw", "build/bench-runs")
+            for p in (REPO_ROOT / folder).glob(f"*-{profile}-*")
             if (p / "run.json").exists()
         ),
         key=lambda p: p.name,
     )
     if not runs:
-        sys.exit(f"STOP: no run of profile {profile!r} in results/raw")
+        sys.exit(f"STOP: no run of profile {profile!r} in results/raw or build/bench-runs")
     return runs[-1]
 
 
@@ -794,17 +807,39 @@ def table_validation(run: Run) -> str:
         return "_No validation data in this run._"
     m = memtier[1].closed_latency.get("p50")
     lg = loadgen[1].latency.get("p50", (None,))[0]
+    sent = loadgen[1].from_send.get("p50")  # absent in runs from before 26 Dec 2026
+    lag = loadgen[1].send_lag.get("p50")
     if not (m and lg):
         return "_The validation runs have no p50._"
-    difference = lg / m - 1
+    n_m, n_lg = memtier[1].n, loadgen[1].n
+    rows = [f"| memtier, --rate-limiting | its send | {duration_us(m)} | {n_m} |"]
+    if sent:
+        rows.append(f"| coreshard-loadgen, open loop | its send | {duration_us(sent)} | {n_lg} |")
+    rows.append(
+        f"| coreshard-loadgen, open loop | the intended send (F2's clock) | {duration_us(lg)} "
+        f"| {n_lg} |"
+    )
+    difference = (sent or lg) / m - 1
     verdict = "agree (within 10%)" if abs(difference) <= 0.10 else "DISAGREE (more than 10% apart)"
     rate = run.points[loadgen[0]]["rate"]
+    sentence = (
+        f"At {rate:,.0f} requests/s, {'both timed from the send, ' if sent else ''}the two "
+        f"{verdict}: coreshard-loadgen's p50 is {abs(difference):.1%} "
+        f"{'below' if difference < 0 else 'above'} memtier's."
+    )
+    if sent and lag is not None:
+        sentence += (
+            " F2's clock starts at the intended send instead, so it also counts "
+            f"coreshard-loadgen's own send lag (p50 {duration_us(lag)} here)."
+        )
+    elif not sent:
+        sentence += (
+            " This run's coreshard-loadgen didn't time requests from the send, so the two numbers"
+            " come from different clocks."
+        )
     return (
-        "| Tool | p50 at the same low load | Runs |\n| --- | --- | --- |\n"
-        f"| memtier, --rate-limiting | {duration_us(m)} | {memtier[1].n} |\n"
-        f"| coreshard-loadgen, open loop | {duration_us(lg)} | {loadgen[1].n} |\n\n"
-        f"At {rate:,.0f} requests/s the two {verdict}: coreshard-loadgen's p50 is "
-        f"{abs(difference):.1%} {'below' if difference < 0 else 'above'} memtier's."
+        "| Tool | Clock starts at | p50 at the same low load | Runs |\n"
+        "| --- | --- | --- | --- |\n" + "\n".join(rows) + f"\n\n{sentence}"
     )
 
 
@@ -874,7 +909,7 @@ def replace_block(text: str, name: str, body: str) -> tuple[str, bool]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("run", nargs="?", type=Path, help="a run directory under results/raw")
+    parser.add_argument("run", nargs="?", type=Path, help="a run directory (results/raw/<id>)")
     parser.add_argument("--latest", metavar="PROFILE", help="the newest run of this profile")
     parser.add_argument("--out", type=Path, default=REPO_ROOT / "results/figures")
     parser.add_argument("--no-docs", action="store_true", help="leave docs/BENCHMARKS.md alone")

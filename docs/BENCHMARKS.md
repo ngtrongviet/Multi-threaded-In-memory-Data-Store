@@ -115,8 +115,14 @@ Two self-checks (spec M6 task 4):
   belong to the server, and latency already counts them), is what the generator itself added.
   A run whose send-lag p99 exceeds 1 ms is invalid, and so is one with a thread above 90% CPU
   or a request due in the window that never completed.
-- **Agreement with memtier at low load:** the `validate` group measures one low rate with both
-  tools; the p50s must agree within about 10%.
+- **Agreement with memtier at low load:** the `validate` group measures one low rate (1,000
+  requests/s over 4 connections, both tools on the same client CPU) with both tools, and the
+  p50s must agree within about 10%. memtier starts a request's clock when it sends it, so for
+  this check coreshard-loadgen also times every request from its send (`latency_from_send_us`
+  in its JSON). Its own latency, F2's, starts at the intended send time and so also counts the
+  generator's send lag: at a load this low the thread sleeps between requests and takes tens of
+  microseconds to wake for each one, so that p50 sits above memtier's (the table shows both).
+  `make bench-validate` runs this check alone, in about 15 minutes.
 
 The correction itself is tested: `tests/integration/test_loadgen.py` freezes the server for
 300 ms during a run, and the stall must reach the p99, not only the few requests in flight.
