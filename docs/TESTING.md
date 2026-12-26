@@ -171,21 +171,25 @@ The spec's M6 tests, and where they are:
 - **The rest of the tool:** `LoadgenReply` scans every RESP2 reply type, cut at every byte;
   `LoadgenWorkload` checks the request bytes, the key range and the mix's shares;
   `LoadgenEngineTest` runs the engine against an in-process server in both modes (preload, open
-  and closed loop, MGET with Zipf keys), and `LoadgenEngine` the validity rules: errors,
-  unfinished requests, send-lag p99 over 1 ms, a thread over 90% CPU. `tests/integration/
-  test_loadgen.py` drives the binary against a real server in every mode and thread count in CI.
+  and closed loop, MGET with Zipf keys) and checks how its two clocks relate: timed from the
+  send, no percentile is above the same one timed from the intended send, and in closed loop the
+  two are equal. `LoadgenEngine` checks the validity rules: errors, unfinished requests, send-lag
+  p99 over 1 ms, a thread over 90% CPU. `tests/integration/test_loadgen.py` drives the binary
+  against a real server in every mode and thread count in CI.
 - **Under TSan:** `LoadgenEngineTest`'s server has 2 × 16 stripes, because its preload test sends
   DBSIZE, which holds every stripe; with the default 64 per thread it hung under TSan, as
   `KeysExpireWithoutBeingRead` did in M5 ("TSan and many locks", above).
 - **Coordinated omission, corrected:** `test_a_server_stall_shows_up_in_open_loop_latency`
   freezes the server (SIGSTOP) for 300 ms of a 2 s run at 2,000 requests/s. About 600 requests
   fall due during the stall, so the p99 must exceed 100 ms and the maximum 250 ms; in the sandbox
-  they came out at 279 ms and 300 ms, with the send-lag p99 at 179 µs. A closed-loop client
-  would have counted the stall in only the 4 requests in flight when it began.
+  they came out at 279 ms and 300 ms, with the send-lag p99 at 179 µs. Timed from each send
+  instead, as a closed-loop client like memtier times, the same run shows the stall only in its
+  maximum: just the one request per connection sent before the server came back waited it out,
+  and the test requires that p99 to stay under a tenth of the other. In the sandbox it was 205 µs.
 - **Validity in a real run:** `bench/run_matrix.py` repeats a repetition that fails a check up to
   three times and leaves out one that still fails, counting it in the figure's note; at low load,
-  the `validate` group must show coreshard-loadgen's p50 within about 10% of memtier's
-  (`docs/BENCHMARKS.md`, "The load generator").
+  the `validate` group must show coreshard-loadgen's p50, timed from the send as memtier's is,
+  within about 10% of memtier's (`docs/BENCHMARKS.md`, "The load generator").
 - **Running them:**
 
 ```bash
@@ -193,6 +197,7 @@ ctest --preset release -R Loadgen                              # the unit tests 
 pytest tests/integration/test_loadgen.py -q                    # against build/release's server
 python3 bench/run_matrix.py --profile smoke --out /tmp/runs    # the pipeline, as in CI
 make bench-quick                                               # 2 minutes; needs memtier
+make bench-validate                                            # 15 minutes; needs memtier
 ```
 
 ## Bugs found
@@ -204,6 +209,7 @@ minimised repro, the root cause and the fix, with a regression test written befo
 | --- | --- | --- | --- | --- | --- |
 | 1 | Integration suite in sn mode (M4) | `test_client_that_never_reads_is_closed_at_the_output_cap` timed out now and then: a client that read nothing kept its connection with 120 MiB of replies queued | 12 pipelined `GET big` (a 10 MiB value) on a connection whose shard doesn't own `big` | Replies from other shards join the output when their slot completes, which skipped the 64 MiB check M1 makes before each command's reply | The check also runs where slots release into the output; regression test `ReplySlotsTest.TheOutputCapAppliesToRepliesFromOtherShards` |
 | 2 | Unit test `ServerModeTest.KeysExpireWithoutBeingRead`, locked mode (M5) | 400 ms after 200 keys got a 50 ms TTL, DBSIZE still counted 150 of them | The test itself: 200 `SET short:<i> v PX 50` on 4 threads, wait, `DBSIZE` | A loop slept in `epoll_wait` until its first event and only then ran its timers, so a thread no client had connected to never expired the keys in its share of the stripes | The first iteration runs the timers, which then say how long to sleep; the test is the regression test |
+| 3 | The `validate` table of the first full benchmark run (M6) | coreshard-loadgen's p50 came out 24.2% above memtier's at 1,000 requests/s, where the spec allows about 10% | The `validate` group of `bench/matrix.yaml`: sn on 4 cores, 1,000 requests/s over 4 connections | The two tools started the clock at different moments: coreshard-loadgen at each request's intended send time (as F2 must), memtier at its actual send. At this load each send waits for a sleeping thread to wake (send-lag p50 33 µs on the reference machine), which only the first clock counts. memtier could also run on any of the 8 client CPUs, coreshard-loadgen on one | coreshard-loadgen also times every request from its send, the check compares that with memtier, and memtier gets coreshard-loadgen's CPU (`make bench-validate` runs the check alone); regression tests: the two-clock checks in `LoadgenEngineTest` and `test_loadgen.py` |
 
 Apart from that, the parser fuzzer (M1: 2.43M runs) and the sanitizers have found nothing so far.
 One sanitizer report was a false alarm, in a test (M5): Clang's asan build failed

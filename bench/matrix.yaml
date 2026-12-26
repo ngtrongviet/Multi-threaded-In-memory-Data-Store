@@ -74,6 +74,8 @@ groups:
     distributions: [uniform]
     pipeline: 16
   validate:  # spec M6 task 4: at low load, coreshard-loadgen's p50 within ~10% of memtier's
+    # Both timed from the send, as memtier times, and on the same client CPU. F2's clock starts at
+    # the intended send instead, so it also counts coreshard-loadgen's own send lag.
     tools: [memtier-rate, loadgen]  # memtier-rate: memtier held to the same rate
     systems: [coreshard-sn]
     cores: [4]
@@ -93,6 +95,8 @@ profiles:
     groups: [F1]
     systems: [coreshard-sn, coreshard-locked, redis]
     cores: {coreshard-sn: [1, 2, 4], coreshard-locked: [1, 2, 4], redis: [1, 4]}
+  validate:  # make bench-validate: the validate group alone, about 15 minutes
+    groups: [validate]
   quick:  # make bench-quick: a 2-minute sanity check, compared with bench/quick_baseline.json
     groups: [F1, F2]
     systems: [coreshard-sn]

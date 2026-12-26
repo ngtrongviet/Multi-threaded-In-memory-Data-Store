@@ -4,6 +4,7 @@
     python3 bench/run_matrix.py --profile all     # make bench-all: every figure, about 5 hours
     python3 bench/run_matrix.py --profile cv      # make bench-cv: the CV numbers, about 50 min
     python3 bench/run_matrix.py --profile quick   # make bench-quick: a 2-minute sanity check
+    python3 bench/run_matrix.py --profile validate  # make bench-validate: memtier check, 15 min
     python3 bench/run_matrix.py --resume results/raw/<run-id>   # finish an interrupted run
     python3 bench/run_matrix.py --profile all --dry-run         # the plan and how long it takes
 
@@ -16,9 +17,10 @@ that is still up. A failed repetition runs again, up to --attempts times. The or
 repetitions is shuffled with the matrix's seed, so slow drift (thermals, background work) is
 spread over every system instead of landing on one.
 
-Everything goes to results/raw/<run-id>/: run.json (git SHA, profile, settings, tool versions,
-machine, the order), a copy of results/ENVIRONMENT.md, and one directory per repetition with the
-exact command lines, every tool's raw output and result.json, the summary bench/plot.py reads.
+Everything goes to results/raw/<run-id>/ (build/bench-runs/<run-id>/ for the quick, smoke and
+validate checks): run.json (git SHA, profile, settings, tool versions, machine, the order), a copy
+of results/ENVIRONMENT.md, and one directory per repetition with the exact command lines, every
+tool's raw output and result.json, the summary bench/plot.py reads.
 """
 
 from __future__ import annotations
@@ -47,7 +49,7 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 QUICK_BASELINE = REPO_ROOT / "bench/quick_baseline.json"
-SCRATCH_PROFILES = {"quick", "smoke"}  # their runs go to build/bench-runs, never into results/
+SCRATCH_PROFILES = {"quick", "smoke", "validate"}  # checks: build/bench-runs, never results/
 HOST = "127.0.0.1"
 CLOSED_TOOLS = {"memtier", "memtier-rate", "loadgen-closed"}
 SAMPLE_INTERVAL_S = 0.5
@@ -470,8 +472,11 @@ def memtier_command(
     theta = float(settings.distributions[point.distribution]["theta"])
     threads = max(1, point.threads // parts)
     per_thread = max(1, point.connections // point.threads)
+    # One client CPU per thread, as coreshard-loadgen gets: the validate group's two tools then
+    # run on the same CPU. (Every other memtier point has a thread per client CPU.)
+    cpus = settings.client_cpus[: max(1, point.threads)]
     command = [
-        *taskset(split_list(settings.client_cpus, parts)[endpoint.index]),
+        *taskset(split_list(cpus, parts)[endpoint.index]),
         str(args.memtier),
         f"--server={HOST}",
         f"--port={endpoint.port}",
@@ -784,6 +789,8 @@ def run_tool(
     if point.tool == "loadgen":
         result["latency_us"] = summary["latency_us"]
         result["send_lag_us"] = summary["send_lag_us"]
+        # Timed from the send, as memtier times: for the validate group's comparison only.
+        result["latency_from_send_us"] = summary.get("latency_from_send_us")
     else:
         result["closed_loop_latency_us"] = summary["latency_us"]
     reasons += summary["invalid_reasons"]
@@ -1034,10 +1041,15 @@ def quick_report(settings: Settings, run_dir: Path, save: bool) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--profile", help="a profile of bench/matrix.yaml: all, cv, quick, smoke")
+    parser.add_argument(
+        "--profile", help="a profile of bench/matrix.yaml: all, cv, validate, quick, smoke"
+    )
     parser.add_argument("--resume", type=Path, help="finish this run directory")
     parser.add_argument(
-        "--out", type=Path, help="where runs go (default: results/raw; build/bench-runs for quick)"
+        "--out",
+        type=Path,
+        help="where runs go (default: results/raw; build/bench-runs for the checks: quick, smoke"
+        " and validate)",
     )
     parser.add_argument(
         "--save-baseline", action="store_true", help="quick: save this run as the baseline"

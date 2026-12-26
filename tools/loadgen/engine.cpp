@@ -41,6 +41,7 @@ constexpr double kNever = std::numeric_limits<double>::infinity();
 
 struct InFlight {
   double intended_ns = 0.0;  // open loop: the schedule's time; otherwise when it was sent
+  double sent_ns = 0.0;      // the loop pass that wrote it to the socket (or began to, if full)
   bool measured = false;     // due (open) or sent (closed) inside the measured window
 };
 
@@ -87,6 +88,7 @@ struct Connection {
 
 struct ThreadResult {
   Histogram latency;
+  Histogram latency_from_send;
   Histogram send_lag;
   std::uint64_t scheduled = 0;
   std::uint64_t completed = 0;
@@ -322,7 +324,7 @@ class ThreadRunner {
       if (measured) {
         ++out_.scheduled;
       }
-      connection.in_flight.push({.intended_ns = intended, .measured = measured});
+      connection.in_flight.push({.intended_ns = intended, .sent_ns = now, .measured = measured});
     }
   }
 
@@ -382,6 +384,7 @@ class ThreadRunner {
         if (request.measured) {
           ++out_.completed;
           out_.latency.record(std::llround(now - request.intended_ns));
+          out_.latency_from_send.record(std::llround(now - request.sent_ns));
         }
       }
     } catch (const ProtocolError& error) {
@@ -524,6 +527,7 @@ Result run(const Config& config) {
   merged.failures.reserve(results.size());
   for (ThreadResult& result : results) {
     merged.latency.merge(result.latency);
+    merged.latency_from_send.merge(result.latency_from_send);
     merged.send_lag.merge(result.send_lag);
     merged.scheduled += result.scheduled;
     merged.completed += result.completed;

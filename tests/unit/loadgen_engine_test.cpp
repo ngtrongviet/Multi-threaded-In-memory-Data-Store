@@ -1,7 +1,8 @@
 // The load generator's engine against an in-process server, in both modes: the preload sets every
 // key, open and closed loops complete every measured request without an error, and the validity
 // rules reject what the spec says a run must not contain. No test here asserts a latency or a send
-// lag: on a shared CI runner, under a sanitizer, those measure the runner.
+// lag: on a shared CI runner, under a sanitizer, those measure the runner. The tests do check how
+// the two clocks relate, which holds on any machine.
 #include <gtest/gtest.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
@@ -108,6 +109,12 @@ TEST_P(LoadgenEngineTest, OpenLoopCompletesEveryMeasuredRequest) {
   EXPECT_EQ(static_cast<std::uint64_t>(result.latency.count()), result.completed);
   EXPECT_EQ(static_cast<std::uint64_t>(result.send_lag.count()), result.scheduled);
   EXPECT_EQ(result.thread_cpu.size(), 2U);
+  // Each request goes out at or after its intended time, so timed from the send none is slower:
+  // every percentile from the send is at most the same percentile from the intended time.
+  EXPECT_EQ(result.latency_from_send.count(), result.latency.count());
+  EXPECT_LE(result.latency_from_send.at_percentile(50.0), result.latency.at_percentile(50.0));
+  EXPECT_LE(result.latency_from_send.at_percentile(99.0), result.latency.at_percentile(99.0));
+  EXPECT_LE(result.latency_from_send.max(), result.latency.max());
 }
 
 TEST_P(LoadgenEngineTest, ClosedLoopKeepsEveryConnectionBusy) {
@@ -120,6 +127,10 @@ TEST_P(LoadgenEngineTest, ClosedLoopKeepsEveryConnectionBusy) {
   EXPECT_EQ(result.unfinished(), 0U);
   EXPECT_EQ(result.error_replies, 0U);
   EXPECT_EQ(result.send_lag.count(), 0);  // nothing is scheduled, so nothing can be late
+  // Closed loop: a request's intended time is its send, so the two clocks agree exactly.
+  EXPECT_EQ(result.latency_from_send.count(), result.latency.count());
+  EXPECT_EQ(result.latency_from_send.at_percentile(50.0), result.latency.at_percentile(50.0));
+  EXPECT_EQ(result.latency_from_send.max(), result.latency.max());
 }
 
 TEST_P(LoadgenEngineTest, MgetAndZipfWorkloadsRun) {
