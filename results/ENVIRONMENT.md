@@ -9,6 +9,20 @@ changes, update this file in the same commit as the results it affects.
 - Power plan: _(fill in: High Performance)_
 - `%UserProfile%\.wslconfig`: see the captured block below
 
+## Benchmark conditions
+
+How the laptop was set up for the published benchmark runs (`docs/BENCHMARKS.md`, Hardware):
+
+- On the charger, browsers and other programs closed, the laptop left alone for the whole run.
+- Processor boost off on mains power, from a Windows terminal:
+  `powercfg /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PERFBOOSTMODE 0`, then
+  `powercfg /setactive SCHEME_CURRENT`; the earlier value goes back the same way afterwards.
+  With boost on, the same configurations ran 1.44 to 1.82 times faster but far less repeatably
+  (headline CV 11.8% in run `20261225-160955-cv-d36f454`, against 2.1% with boost off in run
+  `20261225-201515-cv-64dd989`).
+- Windows Update paused before a long run: the first full run was stopped overnight by a
+  restart, probably an update, and finished with `run_matrix.py --resume`.
+
 ## Captured system and toolchain
 Captured on 2026-12-03.
 

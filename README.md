@@ -10,10 +10,21 @@ measurement rather than argued. coreshard speaks RESP2, so `redis-cli`, `redis-p
 
 > **Status:** M6 is done: `coreshard-loadgen`, an open-loop load generator that corrects for
 > coordinated omission, and a benchmark suite that rebuilds every figure from one command
-> (`make bench-all`); `docs/BENCHMARKS.md` sets out the method, and that command fills in its
-> results. Keys live in a custom hash table that grows a bucket at a time. `--mode=sn` gives each
-> of N threads its own shard of the keys; `--mode=locked` (the default) shares one striped table.
-> Next: M7, profiling, optimisation and v1.0.
+> (`make bench-all`). On workload B (95% GET) with 4 server cores, `--mode=locked` serves
+> 1.39M requests/s and `--mode=sn` 792k, against 796k for Redis 8.12 with I/O threads (one
+> laptop, WSL2). `sn`'s cross-core hops are what M7 profiles. Every figure, the method and what
+> the numbers mean are in [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md). Next: M7, profiling,
+> optimisation and v1.0.
+
+## Results
+
+![Throughput against server cores: coreshard in both modes, Redis with I/O threads and N Redis instances](results/figures/F1_throughput_vs_cores.png)
+
+![p50, p99 and p99.9 latency against offered load at 4 server cores](results/figures/F2_latency_vs_load.png)
+
+Both come from `make bench-all` on one laptop under WSL2, with the processor's boost turned
+off. [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) has all five figures, the method, what each
+figure shows and the caveats.
 
 ## Quickstart
 

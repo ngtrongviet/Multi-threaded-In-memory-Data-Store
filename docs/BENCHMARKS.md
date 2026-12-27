@@ -17,6 +17,7 @@ script or the run and regenerate.
 | --- | --- | --- |
 | `make bench-quick` | coreshard `sn` on 4 cores, three 5 s runs of each point: memtier at depths 16 and 1, then one open-loop point; compares the median closed-loop throughputs with `bench/quick_baseline.json` and exits 2 if one fell by more than 10% | 2 min |
 | `make bench-cv` | memtier, workload B, uniform keys, 5 runs each: coreshard in both modes on 1, 2 and 4 cores, Redis with `io-threads` 1 and 4 (spec M6 task 1) | 50 min |
+| `make bench-validate` | the `validate` group alone: coreshard-loadgen against memtier at 1,000 requests/s, both timed from the send | 15 min |
 | `make bench-all` | the whole matrix in `bench/matrix.yaml`, then every figure and table | 5.5 h |
 | `make figures` | the figures and tables again, from the newest full run | 10 s |
 
@@ -41,8 +42,14 @@ full record is `results/ENVIRONMENT.md`; each run also copies it and stores the 
 - **What can't be pinned:** WSL2's vCPUs are threads of a Hyper-V virtual machine, and Windows
   decides which physical core runs each one, performance or efficiency. `taskset` pins a vCPU,
   not a kind of core, which is the main source of run-to-run spread here.
-- **Quiet machine** (spec §8 Method 2): on mains power, Windows set to its best-performance power mode,
-  browsers closed, Windows Update paused, a fixed `processors` and `memory` in `.wslconfig`.
+- **Quiet machine** (spec §8 Method 2): on the charger, with Windows' processor boost turned
+  off, browsers closed and the laptop left alone for the whole run; Windows Update paused; a
+  fixed `processors` and `memory` in `.wslconfig`. With boost on, the same configurations ran
+  1.44 to 1.82 times faster but varied far more from run to run (the headline's coefficient of
+  variation was 11.8%, against 2.1% with boost off), because how long a core holds its boost
+  clock depends on heat and on what else is running. With boost off every core stays at or below
+  its base clock: steadier, and slower than this laptop can go. `results/ENVIRONMENT.md` has the
+  settings.
 
 ## Systems
 
@@ -131,6 +138,18 @@ The correction itself is tested: `tests/integration/test_loadgen.py` freezes the
 _Not run yet: `make bench-all` fills this in._
 <!-- /generated:validation -->
 
+**What the check found.** The first full run compared two clocks, coreshard-loadgen's from the
+intended send against memtier's from the send, and came out 24.2% apart; the send lag (p50 33 µs)
+was most of the gap (`docs/TESTING.md`, bug 3). Timed the same way and on the same CPU, the
+medians came out 12.5% apart in a check run and 14.6% in the final run, coreshard-loadgen
+reading lower: not within 10%. memtier can't settle it more finely here. Its latencies come in
+8 µs steps (the smallest buckets of its histogram, and a percentile reads as the top of its
+bucket), and its own runs spread from 159 to 223 µs within one session, while
+coreshard-loadgen's stayed between 148 and 150 µs, below memtier's fastest. So this page counts
+coreshard-loadgen as validated to within memtier's own run-to-run spread, not to 10%. Part of
+the difference is likely where each tool stops its clock: coreshard-loadgen as soon as epoll
+reports the reply, memtier after its event loop has read and parsed it.
+
 ## Results
 
 <!-- generated:run -->
@@ -150,6 +169,20 @@ _Not run yet._
 _Not run yet._
 <!-- /generated:headline -->
 
+- **`locked` scales; `sn` barely does.** From 1 to 4 cores, `locked` goes from 590k to 1.39M
+  requests/s (scaling efficiency 0.59) and `sn` from 610k to 792k (0.32), about what Redis with
+  4 I/O threads serves (796k). In `sn` mode 1 − 1/N of the requests belong to another shard
+  (half at 2 cores, three quarters at 4): each travels to its owner and back through a queue,
+  and every loop pass that sends to another shard also writes to its eventfd to wake it. In
+  `locked` mode a request is served by the thread that read it. The hop table below measures
+  the difference; M7 profiles it.
+- **Redis with I/O threads stays flat** (773k, 755k and 796k at 1, 2 and 4 cores): its one data
+  thread is the limit. N × Redis, which needs no coordination, reaches 1.30M on 2 instances but
+  only 1.24M on 4.
+- **At 4 cores, 12 of the 14 vCPUs are busy** (4 servers, 8 client threads), so Windows has to
+  run some of them on efficiency cores (Hardware): likely why nothing scales well from 2 to 4
+  here, N × Redis included.
+
 ### F2: latency against offered load
 
 Four cores, workload B, uniform keys, coreshard-loadgen open loop at depth 1.
@@ -158,6 +191,21 @@ Four cores, workload B, uniform keys, coreshard-loadgen open loop at depth 1.
 _Not run yet._
 <!-- /generated:F2 -->
 
+- **Up to 70% of each system's peak, p99 stays near 2 ms** (`sn` 2 ms, `locked` 1.81 ms, Redis
+  2.18 ms at 70%) and p50 rises slowly. At a light load `locked` answers fastest (p50 139 µs at
+  10%, against 208 µs for `sn` and 223 µs for Redis): in `sn` mode most requests wait for another
+  shard.
+- **From 80% on, queues build.** At 95%, p99 reaches 19.1 ms for `sn`, 16.3 ms for Redis and
+  240 ms for `locked`. With 5% of capacity spare, the backlog from a stall takes about 19 times
+  the stall's length to drain.
+- **p99.9 is mostly the machine.** It jumps by an order of magnitude between neighbouring loads
+  and between runs (`locked` at 95%: p99 1.25 s in the first full run, 240 ms in the final one),
+  and Redis shows the same. A 60 s run's slowest 0.1% is a few hundred to a few thousand
+  requests (558 for `sn` at 10%, 8,119 for `locked` at 95%), so a few short pauses, likely of the
+  virtual machine itself, decide it. Compare systems by p50, and by p99 up to about 80%.
+- **F2's latency includes coreshard-loadgen's own send lag,** about 30 µs at p50 (the validation
+  table): its clock starts at each request's intended send time, as spec M6 task 2 asks.
+
 ### F3: throughput against key skew
 
 Four cores, workload B, memtier at depth 16; the uniform points are F1's.
@@ -165,6 +213,12 @@ Four cores, workload B, memtier at depth 16; the uniform points are F1's.
 <!-- generated:F3 -->
 _Not run yet._
 <!-- /generated:F3 -->
+
+- **Skew up to θ = 0.99 slows nothing down.** `sn` gains 1.0% and 1.4% at θ 0.9 and 0.99, Redis
+  0.2% and 1.7%; `locked` gains 8.9% and 13.3%, likely because the hottest keys stay in cache
+  while no stripe is yet hot enough to contend.
+- **Spec §8's harder case, θ ≥ 1.2, was cut** (§12 cut 5), so whether `sn`'s hottest shard or
+  `locked`'s hottest stripe gives out first stays open.
 
 ### What a cross-shard hop costs
 
@@ -176,6 +230,15 @@ per second shows what the fan-out costs next to the single-key path.
 _Not run yet._
 <!-- /generated:hop -->
 
+- **In `sn` mode, MGETs of 10 keys move 1.51 times as many keys per second as single GETs:** the
+  router sends each shard one message with all of its keys, so a hop's cost is shared by several
+  keys. **In `locked` mode they move only 0.53 times as many:** an MGET takes all of its keys'
+  stripes at once, in ascending order so that threads can't deadlock, and with 4 threads doing
+  that, they wait for one another. Redis, with no locks and no hops, gains most from batching
+  (2.88).
+- **The single-key path:** at 4 cores `sn` serves 0.54 times `locked`'s GETs per second (820k
+  against 1.52M): the hop's price.
+
 ### F4: insert latency while the table grows
 
 `build/release/bench/micro/dict_bench --benchmark_filter=Growth`: 10M inserts into an empty
@@ -184,6 +247,16 @@ table, every insert timed, once per table, pinned to one vCPU.
 <!-- generated:F4 -->
 _Not run yet._
 <!-- /generated:F4 -->
+
+- **Dict's worst insert takes 1.67 ms; the others' about a second** (`std::unordered_map`
+  1.01 s, `absl::flat_hash_map` 1.17 s), when they double their table and move every key at
+  once. Dict moves one bucket per operation instead, so no single insert pays for a whole rehash.
+- **The price is a slower common case:** Dict's p99 is 5.92 µs and its p99.9 40.5 µs, against
+  1.95 µs and 3.29 µs for `std::unordered_map` and 630 ns and 915 ns for absl. While the table
+  grows, a rehash is under way nearly all the time, and then every insert also moves a bucket
+  and a lookup may have to search both tables.
+- **One run each:** Dict's maximum was 24.8 ms in the first full run. A maximum is one event, so
+  its order of magnitude is the result, not its value.
 
 ### F5: memory per key
 
@@ -194,23 +267,37 @@ _Not run yet._
 _Not run yet._
 <!-- /generated:F5 -->
 
+- **coreshard needs 206 bytes per key, 40% more than Redis's 147** (146 by Redis's own count).
+  Each coreshard key is an 88-byte `Entry` (its hash, the key's and the value's `std::string`,
+  the expiry and the chain pointer) in an allocation of its own, plus the 64-byte value in a
+  second one; the 14-byte key fits in `std::string`'s inline buffer. glibc's chunks for those
+  are 96 and 80 bytes, and the bucket array adds 13 more at 10M keys (2^24 buckets of 8 bytes):
+  about 189 bytes. The rest is likely the previous bucket array, kept until an incremental
+  rehash finishes, and the allocator's free space. Redis packs a key's parts more tightly.
+
 ### F6: where the time goes
 
 The flame graph of the `sn` hot path comes with M7's profiling.
 
-## What to expect, and why
+## What the run found
 
-Spec §8 lists results to expect and to explain rather than hide. These are the hypotheses the run
-tests; what it found replaces them once it is in.
+Spec §8 listed results to expect and to explain rather than hide:
 
-- **N × Redis may beat coreshard on single-key workloads.** With uniform keys on N shards,
-  1 − 1/N of coreshard's requests cross to another core (75% at 4 shards), while client-side
-  sharding sends every request straight to its owner. The price is that clients must know the
-  topology, and an MGET spanning instances becomes the client's problem.
-- **Heavy skew makes the hottest shard the bottleneck in `sn` mode,** and makes the hottest
-  stripes contended in `locked` mode. Which degrades first is an empirical question: F3.
-- **Redis with I/O threads stops scaling once its one data thread is busy;** the I/O threads
-  only take the socket work off it.
+- **"N × Redis may beat coreshard on single-key workloads": against `sn`, yes.** With uniform
+  keys on N shards, 1 − 1/N of `sn`'s requests cross to another core, while client-side sharding
+  sends each straight to its owner. N × Redis beats `sn` at 2 and 4 cores; `locked` is 20.5%
+  slower than it at 2 cores and 12.1% faster at 4. The price of client-side sharding is that
+  clients must know the topology, and an MGET spanning instances becomes theirs to split.
+- **"Heavy skew makes the hottest shard the bottleneck in `sn` mode": not tested** at θ ≥ 1.2
+  (cut 5). Up to θ = 0.99 neither design slows down (F3).
+- **"Redis with I/O threads stops scaling once its one data thread is busy": confirmed.** It
+  serves 773k, 755k and 796k requests/s at 1, 2 and 4 cores.
+
+**The same matrix, run twice.** The first full run (`20261225-215038-all-36c7e12`) and the final
+one (`20261227-093557-all-6313f32`) ran a day apart; the code between them changed only the
+validation check. Of 26 throughput medians (F1, F3, the hop table and F2's peaks), 25 moved by
+less than 3% and the largest by 4.1% (`locked`, 4 cores); the tails moved far more (F2). Only
+the final run's raw output is committed: both would pass spec §6's ~50 MB for `results/raw/`.
 
 ## Caveats
 
@@ -220,6 +307,11 @@ tests; what it found replaces them once it is in.
   this page is for. Every number comes with its spread.
 - **Hybrid cores under Hyper-V:** see Hardware. A run that lands on efficiency cores is slower,
   which shows up as spread, not as bias, because the order of the runs is random.
+- **Boost off:** with the processor's boost turned off (Hardware), every absolute number is lower
+  than this laptop's best; what the setting buys is comparisons that repeat.
+- **Tails beyond p99:** they change between runs far more than the medians do (F2).
+- **The memtier cross-check is only as fine as memtier here:** 8 µs steps, and a 159–223 µs
+  spread between its own runs (The load generator).
 - **Two Zipf generators:** memtier's (throughput, F3) and YCSB's (coreshard-loadgen) are not the
   same code, so a Zipf point measured with both would not match exactly.
 - **One growth run and one memory run per table and server:** F4 and F5 repeat M5's method and

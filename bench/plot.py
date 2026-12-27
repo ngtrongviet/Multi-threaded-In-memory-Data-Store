@@ -125,10 +125,11 @@ class Summary:
     low: float = 0.0
     high: float = 0.0
     cv: float | None = None  # coefficient of variation of the throughput
-    latency: dict[str, tuple[float, float, float]] = field(default_factory=dict)  # (med, lo, hi)
-    closed_latency: dict[str, float] = field(default_factory=dict)  # medians, cross-check only
-    from_send: dict[str, float] = field(default_factory=dict)  # medians, timed from the send
-    send_lag: dict[str, float] = field(default_factory=dict)  # medians, coreshard-loadgen's own
+    # Latency percentiles over the valid repetitions, each as (median, lowest, highest).
+    latency: dict[str, tuple[float, float, float]] = field(default_factory=dict)
+    closed_latency: dict[str, tuple[float, float, float]] = field(default_factory=dict)  # memtier
+    from_send: dict[str, tuple[float, float, float]] = field(default_factory=dict)  # from the send
+    send_lag: dict[str, tuple[float, float, float]] = field(default_factory=dict)  # loadgen's own
     offered: float | None = None
 
 
@@ -165,23 +166,15 @@ def summarize(results: list[dict[str, Any]]) -> Summary:
     if len(rates) > 1:
         summary.cv = statistics.stdev(rates) / statistics.mean(rates)
     for key in ("p50", "p90", "p99", "p99.9", "max"):
-        values = [float(r["latency_us"][key]) for r in valid if key in r.get("latency_us", {})]
-        if values:
-            summary.latency[key] = (statistics.median(values), min(values), max(values))
-        closed = [
-            float(r["closed_loop_latency_us"][key])
-            for r in valid
-            if key in (r.get("closed_loop_latency_us") or {})
-        ]
-        if closed:
-            summary.closed_latency[key] = statistics.median(closed)
         for name, target in (
+            ("latency_us", summary.latency),
+            ("closed_loop_latency_us", summary.closed_latency),
             ("latency_from_send_us", summary.from_send),
             ("send_lag_us", summary.send_lag),
         ):
             found = [float(r[name][key]) for r in valid if key in (r.get(name) or {})]
             if found:
-                target[key] = statistics.median(found)
+                target[key] = (statistics.median(found), min(found), max(found))
     offered = [float(r["offered_rps"]) for r in valid if r.get("offered_rps")]
     summary.offered = statistics.median(offered) if offered else None
     return summary
@@ -391,10 +384,23 @@ def end_labels(ax: Any, ends: list[tuple[float, float, str]]) -> bool:
     return True
 
 
-def errorbar(ax: Any, xs: list[float], summaries: list[Summary], system: str, label: str) -> None:
+def dodge(count: int, step: float) -> list[float]:
+    """x offsets that set `count` series side by side at each x, `step` apart (in x units), so
+    that systems measuring nearly the same don't hide one another's markers."""
+    return [(i - (count - 1) / 2) * step for i in range(count)]
+
+
+def errorbar(
+    ax: Any,
+    xs: list[float],
+    summaries: list[Summary],
+    system: str,
+    label: str,
+    offset: float = 0.0,
+) -> None:
     color, marker = STYLE[system]
     ax.errorbar(
-        xs,
+        [x + offset for x in xs],
         [s.median for s in summaries],
         yerr=[[s.median - s.low for s in summaries], [s.high - s.median for s in summaries]],
         color=color,
@@ -457,8 +463,16 @@ def figure_f1(run: Run) -> tuple[Any, str]:
         return None, "_No F1 data in this run._"
     frame = layout(2.6)
     ax = frame.axes[0]
+    offsets = dict(zip((n for n, _ in lines), dodge(len(lines), 0.08), strict=True))
     for system, series in lines:
-        errorbar(ax, [c for c, _ in series], [s for _, s in series], system, run.label(system))
+        errorbar(
+            ax,
+            [c for c, _ in series],
+            [s for _, s in series],
+            system,
+            run.label(system),
+            offsets[system],
+        )
         base = series[0][1].median if series[0][0] == 1 else None
         for cores, s in series:
             efficiency = f"{s.median / (cores * base):.2f}" if base else "-"
@@ -473,7 +487,10 @@ def figure_f1(run: Run) -> tuple[Any, str]:
     rate_axis(ax)
     ax.set_xlabel("Server cores")
     ax.set_ylabel("Throughput (requests/s)")
-    labelled = end_labels(ax, [(s[-1][0], s[-1][1].median, SHORT[n]) for n, s in lines])
+    labelled = end_labels(
+        ax, [(s[-1][0] + offsets[n], s[-1][1].median, SHORT[n]) for n, s in lines]
+    )
+    one_redis = any(n == "redis-n" and s[0][0] == 1 for n, s in lines)
     top_system, top = max(
         ((n, s[-1]) for n, s in lines), key=lambda item: (item[1][0], item[1][1].median)
     )
@@ -484,7 +501,9 @@ def figure_f1(run: Run) -> tuple[Any, str]:
         f"{systems_note(run, [n for n, _ in lines]) + '. ' if labelled else ''}"
         f"Workload B (95% GET, 5% SET) over {si(run.manifest['settings']['data']['keys'])} keys, "
         f"uniform; memtier, {run.points[ids[0]]['connections']} connections, pipeline 16; "
-        f"{timing['measure_s']:g} s runs, {runs_note(run, ids)}; bars: lowest to highest.",
+        f"{timing['measure_s']:g} s runs, {runs_note(run, ids)}; bars: lowest to highest"
+        f"{'; at 1 core, N × Redis is one Redis, the same runs' if one_redis else ''}. "
+        "Markers sit side by side at each core count.",
         legend_columns=0 if labelled else len(lines),
     )
     table = (
@@ -606,8 +625,16 @@ def figure_f3(run: Run) -> tuple[Any, str]:
     frame = layout(2.6)
     ax = frame.axes[0]
     changes = []
+    offsets = dict(zip((n for n, _ in lines), dodge(len(lines), 0.06), strict=True))
     for system, series in lines:
-        errorbar(ax, [i for i, _ in series], [s for _, s in series], system, run.label(system))
+        errorbar(
+            ax,
+            [i for i, _ in series],
+            [s for _, s in series],
+            system,
+            run.label(system),
+            offsets[system],
+        )
         if series[0][0] == 0:
             changes.append((system, f"{series[-1][1].median / series[0][1].median - 1:+.0%}"))
         for i, s in series:
@@ -622,14 +649,17 @@ def figure_f3(run: Run) -> tuple[Any, str]:
     rate_axis(ax)
     ax.set_xlabel("Key distribution (skew grows to the right)")
     ax.set_ylabel("Throughput (requests/s)")
-    labelled = end_labels(ax, [(s[-1][0], s[-1][1].median, SHORT[n]) for n, s in lines])
+    labelled = end_labels(
+        ax, [(s[-1][0] + offsets[n], s[-1][1].median, SHORT[n]) for n, s in lines]
+    )
     finish(
         frame,
         f"Zipf 0.99 against uniform keys at {cores} cores: " + title_list(changes),
         "↑ higher = better",
         f"{systems_note(run, [n for n, _ in lines]) + '. ' if labelled else ''}"
         f"Workload B; memtier, pipeline 16, Zipf from memtier's --key-zipf-exp; "
-        f"{runs_note(run, ids)}; bars: lowest to highest.",
+        f"{runs_note(run, ids)}; bars: lowest to highest. Markers sit side by side at each "
+        "distribution.",
         legend_columns=0 if labelled else len(lines),
     )
     table = (
@@ -652,10 +682,11 @@ def figure_f4(run: Run) -> tuple[Any, str]:
         return None, "_dict_bench.json has no Growth results._"
     frame = layout(2.6)
     ax = frame.axes[0]
+    offsets = dict(zip(tables, dodge(len(tables), 0.08), strict=True))
     for name, values in tables.items():
         color, marker = TABLE_STYLE.get(name, ("#6a4ce2", "v"))
         ax.plot(
-            range(len(keys)),
+            [i + offsets[name] for i in range(len(keys))],
             values,
             color=color,
             marker=marker,
@@ -670,7 +701,7 @@ def figure_f4(run: Run) -> tuple[Any, str]:
     log_time_axis(ax)
     ax.set_xlabel("Percentile of insert latency")
     ax.set_ylabel("Insert latency")
-    labelled = end_labels(ax, [(len(keys) - 1, v[-1], n) for n, v in tables.items()])
+    labelled = end_labels(ax, [(len(keys) - 1 + offsets[n], v[-1], n) for n, v in tables.items()])
     short = {"std::unordered_map": "std", "absl::flat_hash_map": "absl"}
     worst = ", ".join(f"{short.get(n, n)} {duration_us(v[-1])}" for n, v in tables.items())
     finish(
@@ -678,7 +709,8 @@ def figure_f4(run: Run) -> tuple[Any, str]:
         f"Worst insert while growing to 10M keys: {worst}",
         "↓ lower = better",
         "dict_bench Growth: 10M inserts into an empty table, every insert timed with "
-        "HdrHistogram; one run per table, pinned to one CPU; every table hashes with XXH3.",
+        "HdrHistogram; one run per table, pinned to one CPU; every table hashes with XXH3. "
+        "Markers sit side by side at each percentile.",
         legend_columns=0 if labelled else len(tables),
     )
     rows = [
@@ -806,31 +838,42 @@ def table_validation(run: Run) -> str:
     if not (memtier and loadgen and memtier[1].n and loadgen[1].n):
         return "_No validation data in this run._"
     m = memtier[1].closed_latency.get("p50")
-    lg = loadgen[1].latency.get("p50", (None,))[0]
+    lg = loadgen[1].latency.get("p50")
     sent = loadgen[1].from_send.get("p50")  # absent in runs from before 26 Dec 2026
     lag = loadgen[1].send_lag.get("p50")
     if not (m and lg):
         return "_The validation runs have no p50._"
+
+    def row(tool: str, clock: str, p50: tuple[float, float, float], n: int) -> str:
+        return (
+            f"| {tool} | {clock} | {duration_us(p50[0])} | "
+            f"{duration_us(p50[1])} to {duration_us(p50[2])} | {n} |"
+        )
+
     n_m, n_lg = memtier[1].n, loadgen[1].n
-    rows = [f"| memtier, --rate-limiting | its send | {duration_us(m)} | {n_m} |"]
+    rows = [row("memtier, --rate-limiting", "its send", m, n_m)]
     if sent:
-        rows.append(f"| coreshard-loadgen, open loop | its send | {duration_us(sent)} | {n_lg} |")
-    rows.append(
-        f"| coreshard-loadgen, open loop | the intended send (F2's clock) | {duration_us(lg)} "
-        f"| {n_lg} |"
+        rows.append(row("coreshard-loadgen, open loop", "its send", sent, n_lg))
+    rows.append(row("coreshard-loadgen, open loop", "the intended send (F2's clock)", lg, n_lg))
+    compared = sent or lg
+    difference = compared[0] / m[0] - 1
+    verdict = (
+        "the two agree within 10%"
+        if abs(difference) <= 0.10
+        else "the medians are more than 10% apart"
     )
-    difference = (sent or lg) / m - 1
-    verdict = "agree (within 10%)" if abs(difference) <= 0.10 else "DISAGREE (more than 10% apart)"
     rate = run.points[loadgen[0]]["rate"]
     sentence = (
-        f"At {rate:,.0f} requests/s, {'both timed from the send, ' if sent else ''}the two "
-        f"{verdict}: coreshard-loadgen's p50 is {abs(difference):.1%} "
-        f"{'below' if difference < 0 else 'above'} memtier's."
+        f"At {rate:,.0f} requests/s, {'both timed from the send, ' if sent else ''}{verdict}: "
+        f"coreshard-loadgen's p50 is {abs(difference):.1%} "
+        f"{'below' if difference < 0 else 'above'} memtier's. memtier's own runs ranged from "
+        f"{duration_us(m[1])} to {duration_us(m[2])}, coreshard-loadgen's from "
+        f"{duration_us(compared[1])} to {duration_us(compared[2])}."
     )
     if sent and lag is not None:
         sentence += (
             " F2's clock starts at the intended send instead, so it also counts "
-            f"coreshard-loadgen's own send lag (p50 {duration_us(lag)} here)."
+            f"coreshard-loadgen's own send lag (p50 {duration_us(lag[0])} here)."
         )
     elif not sent:
         sentence += (
@@ -838,8 +881,8 @@ def table_validation(run: Run) -> str:
             " come from different clocks."
         )
     return (
-        "| Tool | Clock starts at | p50 at the same low load | Runs |\n"
-        "| --- | --- | --- | --- |\n" + "\n".join(rows) + f"\n\n{sentence}"
+        "| Tool | Clock starts at | p50 at the same low load (median) | Range over runs | Runs |\n"
+        "| --- | --- | --- | --- | --- |\n" + "\n".join(rows) + f"\n\n{sentence}"
     )
 
 
