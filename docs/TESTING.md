@@ -16,7 +16,7 @@ deterministic. Every layer runs in CI from the milestone that introduced it.
 | Memory and UB | ASan + UBSan (+ LSan) | No leaks, use-after-free or undefined behaviour in any test | CI: asan job, with planted canaries |
 | Races | TSan | No data races | CI: tsan job, with a planted canary |
 | Stress | `tests/stress`: lost updates (64 connections, 1M operations) in both modes; sn mode's invariants; both again with rings of 8 | No lost update or error reply; no torn MSET in locked mode; replies in order; read-your-writes; no leak after a disconnect storm; no hang with tiny rings; under TSan, no race | CI: release, asan and tsan |
-| Benchmark smoke | `bench/micro/dict_bench` (Google Benchmark); `bench/run_matrix.py --profile smoke`, then `bench/plot.py` | The micro-benchmarks build, pass clang-tidy and run, for all three tables; the benchmark pipeline runs end to end from a clean checkout | CI: release, at 1,000 keys; the smoke profile with coreshard-loadgen standing in for memtier |
+| Benchmark smoke | `bench/micro/dict_bench` (Google Benchmark); `bench/run_matrix.py --profile smoke`, then `bench/plot.py`; `tests/bench` (unittest) | The micro-benchmarks build, pass clang-tidy and run, for all three tables; the benchmark pipeline runs end to end from a clean checkout; `bench/profiling.py` reads folded stacks and strace's table right | CI: release, at 1,000 keys; the smoke profile with coreshard-loadgen standing in for memtier |
 | Performance regression | `make bench-quick` against `bench/quick_baseline.json` | No silent slowdown over 10% (spec §7) | Locally, before merging a performance change |
 
 ```bash

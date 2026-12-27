@@ -13,6 +13,11 @@ the generated blocks of docs/BENCHMARKS.md (between "<!-- generated:NAME -->" an
 "<!-- /generated:NAME -->"), so the text and the figures always come from the same run. A figure
 whose data the run lacks is skipped, and its block says so.
 
+F6, the flame graph (results/figures/F6_flame.svg), comes from the newest profile run instead
+(bench/profiling.py, make profile), drawn by FlameGraph's flamegraph.pl (~/tools/FlameGraph, or
+set FLAMEGRAPH_DIR); that run's summary also fills docs/OPTIMISATIONS.md's profile block. Both
+happen unless --no-docs, or with --profile-run.
+
 Every point is the median of its valid repetitions, with bars from the lowest to the highest;
 an invalid repetition (bench/run_matrix.py says why in its result.json) is left out and counted.
 Needs matplotlib and PyYAML (bench/requirements.txt).
@@ -21,10 +26,13 @@ Needs matplotlib and PyYAML (bench/requirements.txt).
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import math
+import os
 import re
 import statistics
+import subprocess
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -41,6 +49,7 @@ from matplotlib.ticker import FuncFormatter, LogLocator, MaxNLocator  # noqa: E4
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DOCS = REPO_ROOT / "docs/BENCHMARKS.md"
+OPTIMISATIONS = REPO_ROOT / "docs/OPTIMISATIONS.md"
 NOTES = REPO_ROOT / "results/notes.md"
 
 # One colour and one marker per system, in every figure (the categorical palette's first four
@@ -929,6 +938,74 @@ def table_runs(run: Run) -> str:
 
 
 # ---------------------------------------------------------------------------------------------
+# F6: the flame graph of a profile run (bench/profiling.py).
+
+
+def latest_profile() -> Path | None:
+    runs = sorted(
+        (
+            p
+            for p in (REPO_ROOT / "results/raw").glob("*-profile-*")
+            if (p / "profile.json").exists()
+        ),
+        key=lambda p: p.name,
+    )
+    return runs[-1] if runs else None
+
+
+def figure_f6(profile_dir: Path, out: Path) -> str:
+    """Draws F6 with flamegraph.pl and returns F6's block: the figure and a line on its run."""
+    profile = json.loads((profile_dir / "profile.json").read_text())
+    folded = profile_dir / "perf.folded.gz"
+    script = (
+        Path(os.environ.get("FLAMEGRAPH_DIR", Path.home() / "tools/FlameGraph")).expanduser()
+        / "flamegraph.pl"
+    )
+    manifest = json.loads((profile_dir / "run.json").read_text())
+    seconds = manifest["settings"]["perf_seconds"]
+    hertz = manifest["settings"]["frequency_hz"]
+    about = (
+        f"Run `{profile_dir.name}`: {profile['point']}, "
+        f"{profile.get('throughput_rps', 0):,.0f} requests/s while perf sampled every server "
+        f"thread at {hertz} Hz for {seconds:g} s ({profile.get('samples', 0):,} samples). "
+        "Each box is a function, as wide as its share of the samples, above the function that "
+        "called it; kernel functions end in `_[k]`. The analysis is in "
+        "[OPTIMISATIONS.md]({docs}/OPTIMISATIONS.md)."
+    )
+    if not folded.exists() or not profile.get("samples"):
+        return f"No flame graph: run `{profile_dir.name}` has no samples."
+    target = out / "F6_flame.svg"
+    if not script.is_file():
+        print(f"F6: no {script} (set FLAMEGRAPH_DIR): {target.name} left as it is")
+        return f"![F6]({{figures}}/{target.name})\n\n{about}"
+    title = "coreshard sn, 4 shards, workload B, memtier pipeline 16: where the CPU time goes"
+    command = [
+        "perl",
+        str(script),
+        "--title",
+        title,
+        "--subtitle",
+        f"run {profile_dir.name}, perf -F {hertz} -e cpu-clock -g, {seconds:g} s",
+        "--width",
+        "1200",
+        "--minwidth",
+        "0.5",
+        "--countname",
+        "samples",
+    ]
+    with gzip.open(folded, "rb") as stacks, target.open("wb") as svg:
+        subprocess.run(command, stdin=stacks, stdout=svg, check=True)
+    print(f"wrote {target}")
+    return f"![F6]({{figures}}/{target.name})\n\n{about}"
+
+
+def table_profile(profile_dir: Path) -> str:
+    import profiling  # bench/profiling.py: the same summary its run printed
+
+    return profiling.report(json.loads((profile_dir / "profile.json").read_text()))
+
+
+# ---------------------------------------------------------------------------------------------
 
 
 M6_NOTES_HEADING = """## M6: the CV numbers (memtier, workload B, uniform keys)
@@ -960,6 +1037,11 @@ def main() -> int:
         "--notes",
         action="store_true",
         help="append the F1 table to results/notes.md (make bench-cv)",
+    )
+    parser.add_argument(
+        "--profile-run",
+        type=Path,
+        help="the profile run for F6 (default: the newest in results/raw; skipped with --no-docs)",
     )
     args = parser.parse_args()
     if args.run is None and args.latest is None:
@@ -993,9 +1075,16 @@ def main() -> int:
     blocks["hop"] = table_hop(run)
     blocks["validation"] = table_validation(run)
     blocks["headline"] = table_headline(run)
+    profile_dir = args.profile_run or (None if args.no_docs else latest_profile())
+    optimisation_blocks: dict[str, str] = {}
+    if profile_dir is not None:
+        blocks["F6"] = figure_f6(profile_dir.resolve(), args.out)
+        optimisation_blocks["profile"] = table_profile(profile_dir.resolve())
+        blocks["profile"] = optimisation_blocks["profile"]
 
     summary = "\n\n".join(
-        f"## {name}\n\n{body.replace('{figures}', '.')}" for name, body in blocks.items()
+        f"## {name}\n\n{body.replace('{figures}', '.').replace('{docs}', '../../docs')}"
+        for name, body in blocks.items()
     )
     (args.out / "summary.md").write_text(f"# Benchmark summary\n\n{summary}\n")
     print(f"wrote {args.out / 'summary.md'}")
@@ -1003,7 +1092,10 @@ def main() -> int:
         text = DOCS.read_text()
         missing = []
         for name, body in blocks.items():
-            text, found = replace_block(text, name, body.replace("{figures}", "../results/figures"))
+            if name in optimisation_blocks:
+                continue  # docs/OPTIMISATIONS.md's, below
+            body = body.replace("{figures}", "../results/figures").replace("{docs}", ".")
+            text, found = replace_block(text, name, body)
             if not found:
                 missing.append(name)
         DOCS.write_text(text)
@@ -1011,6 +1103,14 @@ def main() -> int:
             f"updated {DOCS.relative_to(REPO_ROOT)}"
             + (f" (no block for {', '.join(missing)})" if missing else "")
         )
+        if optimisation_blocks and OPTIMISATIONS.exists():
+            text = OPTIMISATIONS.read_text()
+            for name, body in optimisation_blocks.items():
+                text, found = replace_block(text, name, body)
+                if not found:
+                    print(f"{OPTIMISATIONS.relative_to(REPO_ROOT)} has no block for {name}")
+            OPTIMISATIONS.write_text(text)
+            print(f"updated {OPTIMISATIONS.relative_to(REPO_ROOT)}")
     if args.notes:
         entry = (
             f"\n### {run.manifest.get('started', '')[:10]}, run `{run.path.name}`\n\n"

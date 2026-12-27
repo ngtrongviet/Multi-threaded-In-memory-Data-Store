@@ -19,7 +19,8 @@ script or the run and regenerate.
 | `make bench-cv` | memtier, workload B, uniform keys, 5 runs each: coreshard in both modes on 1, 2 and 4 cores, Redis with `io-threads` 1 and 4 (spec M6 task 1) | 50 min |
 | `make bench-validate` | the `validate` group alone: coreshard-loadgen against memtier at 1,000 requests/s, both timed from the send | 15 min |
 | `make bench-all` | the whole matrix in `bench/matrix.yaml`, then every figure and table | 5.5 h |
-| `make figures` | the figures and tables again, from the newest full run | 10 s |
+| `make figures` | the figures and tables again, from the newest full run (F6 from the newest profile run) | 10 s |
+| `make profile` | F6, the flame graph, and system calls per request (`bench/profiling.py`), then `make figures` | 3 min |
 
 Each needs a release build (`make build` runs first), `memtier_benchmark` and `redis-server` from
 the Redis APT repository (spec §9 step 3; the versions are in `results/ENVIRONMENT.md`), and the
@@ -353,7 +354,16 @@ table, every insert timed, once per table, pinned to one vCPU.
 
 ### F6: where the time goes
 
-The flame graph of the `sn` hot path comes with M7's profiling.
+`make profile` (`bench/profiling.py`) runs the F1 headline configuration and samples every
+server thread with `perf record -F 999 -e cpu-clock -g -p <pid> -- sleep 30` while memtier drives
+it; `bench/plot.py` draws the folded stacks with FlameGraph's `flamegraph.pl`. It also needs
+`perf` built for the WSL2 kernel, FlameGraph and `strace` (spec §9 step 4). Opened on its own in
+a browser, the SVG zooms into a function when clicked. What the profile shows, and what changed
+because of it, is in [OPTIMISATIONS.md](OPTIMISATIONS.md).
+
+<!-- generated:F6 -->
+No profile run yet: `make profile` records one.
+<!-- /generated:F6 -->
 
 ## What the run found
 
