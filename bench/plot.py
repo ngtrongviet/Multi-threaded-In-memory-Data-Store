@@ -993,8 +993,14 @@ def figure_f6(profile_dir: Path, out: Path) -> str:
         "--countname",
         "samples",
     ]
-    with gzip.open(folded, "rb") as stacks, target.open("wb") as svg:
-        subprocess.run(command, stdin=stacks, stdout=svg, check=True)
+    # flamegraph.pl reads the stacks themselves: a GzipFile's fileno() is the compressed file's.
+    drawn = subprocess.run(
+        command, input=gzip.decompress(folded.read_bytes()), capture_output=True, check=False
+    )
+    if drawn.returncode != 0 or not drawn.stdout:
+        error = drawn.stderr.decode(errors="replace").strip().splitlines()[-3:]
+        raise SystemExit(f"F6: flamegraph.pl failed (exit {drawn.returncode}): {' / '.join(error)}")
+    target.write_bytes(drawn.stdout)
     print(f"wrote {target}")
     return f"![F6]({{figures}}/{target.name})\n\n{about}"
 
