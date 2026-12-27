@@ -363,7 +363,9 @@ a browser, the SVG zooms into a function when clicked. What the profile shows, a
 because of it, is in [OPTIMISATIONS.md](OPTIMISATIONS.md).
 
 <!-- generated:F6 -->
-No profile run yet: `make profile` records one.
+![F6](../results/figures/F6_flame.svg)
+
+Run `20261228-084934-profile-27af504`: coreshard-sn.c4.B.uniform.memtier.p16.t8x32, 728,543 requests/s while perf sampled every server thread at 999 Hz for 30 s (104.3 s of CPU time). Each box is a function, as wide as its share of the CPU time, above the function that called it; kernel functions end in `_[k]`. The analysis is in [OPTIMISATIONS.md](./OPTIMISATIONS.md).
 <!-- /generated:F6 -->
 
 ## What the run found

@@ -1,0 +1,450 @@
+{
+  "run": "20261228-084934-profile-27af504",
+  "point": "coreshard-sn.c4.B.uniform.memtier.p16.t8x32",
+  "system": "coreshard-sn",
+  "cores": 4,
+  "throughput_rps": 728542.69,
+  "server_cpu": {
+    "coreshard-serve/233690": 0.831,
+    "coreshard-serve/233691": 0.957,
+    "coreshard-serve/233692": 0.882,
+    "coreshard-serve/233693": 0.9149
+  },
+  "strace": {
+    "requests": 976682.0,
+    "throughput_rps": 48818.4,
+    "total_calls": 382987,
+    "per_request": 0.3921307037500435,
+    "calls": [
+      {
+        "name": "recvfrom",
+        "time_pct": 44.74,
+        "seconds": 10.334305,
+        "calls": 195448,
+        "errors": 97740,
+        "per_request": 0.20011426441769173
+      },
+      {
+        "name": "sendto",
+        "time_pct": 34.24,
+        "seconds": 7.910201,
+        "calls": 100169,
+        "errors": 0,
+        "per_request": 0.10256050587601696
+      },
+      {
+        "name": "write",
+        "time_pct": 12.69,
+        "seconds": 2.931939,
+        "calls": 53850,
+        "errors": 0,
+        "per_request": 0.055135653160394066
+      },
+      {
+        "name": "epoll_wait",
+        "time_pct": 4.79,
+        "seconds": 1.106043,
+        "calls": 18139,
+        "errors": 0,
+        "per_request": 0.01857206337374908
+      },
+      {
+        "name": "read",
+        "time_pct": 3.47,
+        "seconds": 0.800983,
+        "calls": 15228,
+        "errors": 0,
+        "per_request": 0.015591564091485254
+      },
+      {
+        "name": "accept4",
+        "time_pct": 0.04,
+        "seconds": 0.008927,
+        "calls": 46,
+        "errors": 14,
+        "per_request": 4.7098236682973576e-05
+      },
+      {
+        "name": "epoll_ctl",
+        "time_pct": 0.01,
+        "seconds": 0.002436,
+        "calls": 32,
+        "errors": 0,
+        "per_request": 3.276399073598162e-05
+      },
+      {
+        "name": "setsockopt",
+        "time_pct": 0.01,
+        "seconds": 0.001765,
+        "calls": 32,
+        "errors": 0,
+        "per_request": 3.276399073598162e-05
+      },
+      {
+        "name": "close",
+        "time_pct": 0.0,
+        "seconds": 0.000693,
+        "calls": 32,
+        "errors": 0,
+        "per_request": 3.276399073598162e-05
+      },
+      {
+        "name": "mprotect",
+        "time_pct": 0.01,
+        "seconds": 0.002263,
+        "calls": 11,
+        "errors": 0,
+        "per_request": 1.1262621815493681e-05
+      }
+    ]
+  },
+  "samples": 104276276172,
+  "areas": [
+    [
+      "syscall sendto",
+      27640640613,
+      26.51
+    ],
+    [
+      "hash table and expiry",
+      17074074057,
+      16.37
+    ],
+    [
+      "malloc / free",
+      12674674662,
+      12.15
+    ],
+    [
+      "connections and event loop",
+      10621621611,
+      10.19
+    ],
+    [
+      "messages (rings, outbox)",
+      9893893884,
+      9.49
+    ],
+    [
+      "syscall recvfrom",
+      5212212207,
+      5.0
+    ],
+    [
+      "RESP writer",
+      4658658654,
+      4.47
+    ],
+    [
+      "syscall write (eventfd)",
+      3091091088,
+      2.96
+    ],
+    [
+      "RESP parser",
+      2926926924,
+      2.81
+    ],
+    [
+      "syscall epoll_wait",
+      2788788786,
+      2.67
+    ],
+    [
+      "commands",
+      2109109107,
+      2.02
+    ],
+    [
+      "memcpy / memmove",
+      2072072070,
+      1.99
+    ],
+    [
+      "kernel, outside system calls",
+      1917917916,
+      1.84
+    ],
+    [
+      "syscall write",
+      556556556,
+      0.53
+    ],
+    [
+      "routing (xxh3)",
+      387387387,
+      0.37
+    ],
+    [
+      "syscall read",
+      320320320,
+      0.31
+    ],
+    [
+      "syscall read (eventfd)",
+      288288288,
+      0.28
+    ],
+    [
+      "syscall mprotect",
+      42042042,
+      0.04
+    ]
+  ],
+  "self": [
+    [
+      "coreshard::store::Dict::lookup",
+      16151151135,
+      15.49
+    ],
+    [
+      "_raw_spin_unlock_irqrestore [kernel]",
+      10976976966,
+      10.53
+    ],
+    [
+      "coreshard::server::ShardDispatcher::handle",
+      7082082075,
+      6.79
+    ],
+    [
+      "_int_malloc",
+      4727727723,
+      4.53
+    ],
+    [
+      "coreshard::resp::write_bulk",
+      4653653649,
+      4.46
+    ],
+    [
+      "_raw_spin_unlock_irq [kernel]",
+      4080080076,
+      3.91
+    ],
+    [
+      "malloc",
+      2673673671,
+      2.56
+    ],
+    [
+      "coreshard::resp::Parser::parse_array",
+      2407407405,
+      2.31
+    ],
+    [
+      "_int_free",
+      2310310308,
+      2.22
+    ],
+    [
+      "coreshard::server::Connection::release_ready_slots",
+      2232232230,
+      2.14
+    ],
+    [
+      "cfree@GLIBC_2.2.5",
+      2009009007,
+      1.93
+    ],
+    [
+      "__memmove_avx_unaligned_erms",
+      2003003001,
+      1.92
+    ],
+    [
+      "do_syscall_64 [kernel]",
+      1356356355,
+      1.3
+    ],
+    [
+      "coreshard::msg::SpscQueue::try_push",
+      1337337336,
+      1.28
+    ],
+    [
+      "std::_Hashtable::_M_find_before_node",
+      1317317316,
+      1.26
+    ],
+    [
+      "coreshard::server::ShardDispatcher::end_iteration",
+      1123123122,
+      1.08
+    ],
+    [
+      "coreshard::server::Connection::deliver",
+      873873873,
+      0.84
+    ],
+    [
+      "std::_Hashtable::find",
+      794794794,
+      0.76
+    ],
+    [
+      "finish_task_switch.isra.0 [kernel]",
+      661661661,
+      0.63
+    ],
+    [
+      "tcp_ack [kernel]",
+      657657657,
+      0.63
+    ],
+    [
+      "__libc_recv",
+      657657657,
+      0.63
+    ],
+    [
+      "_copy_to_iter [kernel]",
+      584584584,
+      0.56
+    ],
+    [
+      "skb_release_data [kernel]",
+      581581581,
+      0.56
+    ],
+    [
+      "coreshard::server::Connection::ReplySlot& std::deque::emplace_back",
+      570570570,
+      0.55
+    ],
+    [
+      "fdget [kernel]",
+      548548548,
+      0.53
+    ]
+  ],
+  "inclusive": [
+    [
+      "std::thread::_State_impl",
+      104276276172,
+      100.0
+    ],
+    [
+      "coreshard::server::EventLoop::run",
+      104251251147,
+      99.98
+    ],
+    [
+      "coreshard::server::EventLoop::run_once",
+      103829829726,
+      99.57
+    ],
+    [
+      "coreshard::server::EventLoop::serve",
+      57132132075,
+      54.79
+    ],
+    [
+      "coreshard::server::ShardDispatcher::end_iteration",
+      37309309272,
+      35.78
+    ],
+    [
+      "coreshard::server::Connection::flush",
+      28808808780,
+      27.63
+    ],
+    [
+      "coreshard::server::Connection::on_events",
+      28243243215,
+      27.09
+    ],
+    [
+      "coreshard::server::Connection::read_and_execute",
+      28020019992,
+      26.87
+    ],
+    [
+      "coreshard::server::ShardDispatcher::handle",
+      25369369344,
+      24.33
+    ],
+    [
+      "coreshard::server::EventLoop::send_delivered",
+      24424424400,
+      23.42
+    ],
+    [
+      "coreshard::cmd::run",
+      22952952930,
+      22.01
+    ],
+    [
+      "coreshard::server::Connection::execute_complete_commands",
+      21220220199,
+      20.35
+    ],
+    [
+      "coreshard::cmd::::get_command",
+      16674674658,
+      15.99
+    ],
+    [
+      "coreshard::store::Store::find",
+      16479479463,
+      15.8
+    ],
+    [
+      "coreshard::store::Dict::lookup",
+      16162162146,
+      15.5
+    ],
+    [
+      "coreshard::server::ShardDispatcher::command",
+      10378378368,
+      9.95
+    ],
+    [
+      "coreshard::server::ShardDispatcher::forward",
+      8025025017,
+      7.7
+    ],
+    [
+      "coreshard::server::EventLoop::deliver",
+      6801801795,
+      6.52
+    ],
+    [
+      "coreshard::resp::write_bulk",
+      4662662658,
+      4.47
+    ],
+    [
+      "coreshard::msg::Outbox::flush",
+      4508508504,
+      4.32
+    ],
+    [
+      "coreshard::msg::Mailbox::notify",
+      4383383379,
+      4.2
+    ],
+    [
+      "coreshard::server::Connection::release_ready_slots",
+      3687687684,
+      3.54
+    ],
+    [
+      "coreshard::server::ShardDispatcher::send_request",
+      3465465462,
+      3.32
+    ],
+    [
+      "coreshard::resp::Parser::parse",
+      2906906904,
+      2.79
+    ],
+    [
+      "coreshard::server::Connection::deliver",
+      2811811809,
+      2.7
+    ]
+  ],
+  "problems": [],
+  "valid": true
+}

@@ -42,7 +42,68 @@ the CPU actually was.
 ## The profile
 
 <!-- generated:profile -->
-No profile yet: `make profile` records one, and `bench/plot.py` writes it here.
+Profile `20261228-084934-profile-27af504`: coreshard-sn.c4.B.uniform.memtier.p16.t8x32.
+While perf recorded: 728,543 requests/s; 104.3 s of server CPU time in 30 s, 3.48 CPUs, or 4.77 µs per request; the busiest server threads 96% / 91% / 88% / 83% busy.
+
+| Where the time went | CPU time (s) | Share |
+| --- | ---: | ---: |
+| syscall sendto | 27.6 | 26.5% |
+| hash table and expiry | 17.1 | 16.4% |
+| malloc / free | 12.7 | 12.2% |
+| connections and event loop | 10.6 | 10.2% |
+| messages (rings, outbox) | 9.9 | 9.5% |
+| syscall recvfrom | 5.2 | 5.0% |
+| RESP writer | 4.7 | 4.5% |
+| syscall write (eventfd) | 3.1 | 3.0% |
+| RESP parser | 2.9 | 2.8% |
+| syscall epoll_wait | 2.8 | 2.7% |
+| commands | 2.1 | 2.0% |
+| memcpy / memmove | 2.1 | 2.0% |
+
+| coreshard function (with what it calls) | Share |
+| --- | ---: |
+| `std::thread::_State_impl` | 100.0% |
+| `coreshard::server::EventLoop::run` | 100.0% |
+| `coreshard::server::EventLoop::run_once` | 99.6% |
+| `coreshard::server::EventLoop::serve` | 54.8% |
+| `coreshard::server::ShardDispatcher::end_iteration` | 35.8% |
+| `coreshard::server::Connection::flush` | 27.6% |
+| `coreshard::server::Connection::on_events` | 27.1% |
+| `coreshard::server::Connection::read_and_execute` | 26.9% |
+| `coreshard::server::ShardDispatcher::handle` | 24.3% |
+| `coreshard::server::EventLoop::send_delivered` | 23.4% |
+| `coreshard::cmd::run` | 22.0% |
+| `coreshard::server::Connection::execute_complete_commands` | 20.4% |
+
+| Leaf function (self time) | Share |
+| --- | ---: |
+| `coreshard::store::Dict::lookup` | 15.5% |
+| `_raw_spin_unlock_irqrestore [kernel]` | 10.5% |
+| `coreshard::server::ShardDispatcher::handle` | 6.8% |
+| `_int_malloc` | 4.5% |
+| `coreshard::resp::write_bulk` | 4.5% |
+| `_raw_spin_unlock_irq [kernel]` | 3.9% |
+| `malloc` | 2.6% |
+| `coreshard::resp::Parser::parse_array` | 2.3% |
+| `_int_free` | 2.2% |
+| `coreshard::server::Connection::release_ready_slots` | 2.1% |
+| `cfree@GLIBC_2.2.5` | 1.9% |
+| `__memmove_avx_unaligned_erms` | 1.9% |
+
+Under strace: 976,682 requests at 48,818 requests/s, 0.392 system calls per request.
+
+| System call | Calls | Failed | Per request |
+| --- | ---: | ---: | ---: |
+| `recvfrom` | 195,448 | 97,740 | 0.200 |
+| `sendto` | 100,169 | 0 | 0.103 |
+| `write` | 53,850 | 0 | 0.055 |
+| `epoll_wait` | 18,139 | 0 | 0.019 |
+| `read` | 15,228 | 0 | 0.016 |
+| `accept4` | 46 | 14 | 0.000 |
+| `epoll_ctl` | 32 | 0 | 0.000 |
+| `setsockopt` | 32 | 0 | 0.000 |
+| `close` | 32 | 0 | 0.000 |
+| `mprotect` | 11 | 0 | 0.000 |
 <!-- /generated:profile -->
 
 ## What was tried
