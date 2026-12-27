@@ -1,0 +1,61 @@
+{
+  "point": {
+    "system": "redis",
+    "cores": 4,
+    "tool": "loadgen",
+    "workload": "B",
+    "distribution": "uniform",
+    "pipeline": 1,
+    "threads": 8,
+    "connections": 32,
+    "load": 0.95,
+    "rate": null,
+    "peak": "redis.c4.B.uniform.memtier.p1.t8x32"
+  },
+  "point_id": "redis.c4.B.uniform.loadgen.p1.t8x32.load095",
+  "rep": 3,
+  "started": "2026-12-27T01:47:37+00:00",
+  "offered_rps": 71246.143,
+  "server_cpu": {
+    "io_thd_1/162371": 0.614,
+    "io_thd_2/162372": 0.6127,
+    "io_thd_3/162373": 0.5936,
+    "redis-server/162367": 0.4661
+  },
+  "throughput_rps": 71222.88333,
+  "client_cpu_max": 0.3307469085,
+  "latency_us": {
+    "count": 4273373,
+    "min": 60.288,
+    "mean": 319838.4519,
+    "p50": 1289.215,
+    "p90": 1520435.199,
+    "p99": 2019557.375,
+    "p99.9": 2086666.239,
+    "p99.99": 2141192.191,
+    "max": 2155872.255
+  },
+  "send_lag_us": {
+    "count": 4273373,
+    "min": 0.001,
+    "mean": 18.89626318,
+    "p50": 8.375,
+    "p99": 146.943,
+    "p99.9": 240.127,
+    "max": 15728.639
+  },
+  "latency_from_send_us": {
+    "count": 4273373,
+    "min": 39.232,
+    "mean": 366.1920898,
+    "p50": 331.519,
+    "p90": 537.087,
+    "p99": 923.135,
+    "p99.9": 2947.071,
+    "max": 73793.535
+  },
+  "valid": true,
+  "reasons": [],
+  "attempt": 1,
+  "dir": "points/redis.c4.B.uniform.loadgen.p1.t8x32.load095/rep3"
+}

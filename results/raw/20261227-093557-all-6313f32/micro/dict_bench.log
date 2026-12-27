@@ -1,0 +1,16 @@
+2026-12-27T14:36:39+11:00
+Running /home/vietnguyentrong/code/Multi-threaded-In-memory-Data-Store/build/release/bench/micro/dict_bench
+Run on (14 X 3686.4 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x14)
+  L1 Instruction 64 KiB (x14)
+  L2 Unified 3072 KiB (x14)
+  L3 Unified 18432 KiB (x1)
+Load Average: 7.89, 7.88, 7.58
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+-----------------------------------------------------------------------------------------------------------
+Benchmark                                                 Time             CPU   Iterations UserCounters...
+-----------------------------------------------------------------------------------------------------------
+Growth/Dict/10000000/iterations:1                     13288 ms        14076 ms            1 items_per_second=710.443k/s max_ns=1.66912M p50_ns=649 p99.9_ns=40.479k p99_ns=5.919k
+Growth/std::unordered_map/10000000/iterations:1        9683 ms         9955 ms            1 items_per_second=1.00455M/s max_ns=1.01397G p50_ns=498 p99.9_ns=3.293k p99_ns=1.95k
+Growth/absl::flat_hash_map/10000000/iterations:1       5600 ms         5663 ms            1 items_per_second=1.76588M/s max_ns=1.17231G p50_ns=279 p99.9_ns=915 p99_ns=630

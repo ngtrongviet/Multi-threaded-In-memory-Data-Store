@@ -1,0 +1,24 @@
+Writing results to stdout
+[RUN #1] Preparing benchmark client...
+[RUN #1] Launching threads now...
+[RUN #1 10%,   1 secs]  2 threads  4 conns:      294864 ops,  294789 (avg:  294789) ops/sec, 28.23MB/sec (avg: 28.23MB/sec),  0.42 (avg:  0.42) msec latency[RUN #1 20%,   2 secs]  2 threads  4 conns:      601936 ops,  307040 (avg:  300914) ops/sec, 29.40MB/sec (avg: 28.81MB/sec),  0.41 (avg:  0.42) msec latency[RUN #1 30%,   3 secs]  2 threads  4 conns:      915392 ops,  313323 (avg:  305051) ops/sec, 30.00MB/sec (avg: 29.21MB/sec),  0.40 (avg:  0.41) msec latency[RUN #1 40%,   4 secs]  2 threads  4 conns:     1225200 ops,  309762 (avg:  306229) ops/sec, 29.66MB/sec (avg: 29.32MB/sec),  0.40 (avg:  0.41) msec latency[RUN #1 63%,   6 secs]  2 threads  4 conns:     1532960 ops,  134944 (avg:  244040) ops/sec, 12.92MB/sec (avg: 23.37MB/sec),  0.94 (avg:  0.52) msec latency[RUN #1 73%,   7 secs]  2 threads  4 conns:     1839155 ops,  306109 (avg:  252566) ops/sec, 29.31MB/sec (avg: 24.18MB/sec),  0.41 (avg:  0.50) msec latency[RUN #1 83%,   8 secs]  2 threads  4 conns:     2149072 ops,  309868 (avg:  259486) ops/sec, 29.67MB/sec (avg: 24.85MB/sec),  0.40 (avg:  0.48) msec latency[RUN #1 93%,   9 secs]  2 threads  4 conns:     2451777 ops,  302654 (avg:  264138) ops/sec, 28.98MB/sec (avg: 25.29MB/sec),  0.41 (avg:  0.48) msec latency[RUN #1 100%,  10 secs]  0 threads  4 conns:     2680064 ops,  302654 (avg:  268004) ops/sec, 28.98MB/sec (avg: 25.66MB/sec),  0.41 (avg:  0.47) msec latency
+
+
+CPU Utilization Summary
+  Total CPU time:   7.746s  (user 4.630s, sys 3.116s)
+  Wall time:        10.000s
+  Cores used:       0.775   (avg 38.7% across 2 worker threads)
+  Peak utilization: 89.9%
+2         Threads
+4         Connections per thread
+10        Seconds
+
+
+ALL STATS
+============================================================================================================================================
+Type         Ops/sec     Hits/sec   Misses/sec    Avg. Latency     p50 Latency     p90 Latency     p99 Latency   p99.9 Latency       KB/sec 
+--------------------------------------------------------------------------------------------------------------------------------------------
+Sets        13400.48          ---          ---         0.45643         0.39900         0.59900         0.83100         1.39900      1376.11 
+Gets       254603.56    254603.56         0.00         0.47003         0.39900         0.59900         0.83100         1.47900     24902.19 
+Waits           0.00          ---          ---             ---             ---             ---             ---             ---          --- 
+Totals     268004.04    254603.56         0.00         0.46935         0.39900         0.59900         0.83100         1.47900     26278.30 
