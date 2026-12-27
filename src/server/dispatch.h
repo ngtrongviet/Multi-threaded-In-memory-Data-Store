@@ -84,6 +84,10 @@ class Dispatcher {
   // True if the loop must poll rather than sleep: messages wait for room in a full ring, or
   // arrived faster than one iteration handles.
   [[nodiscard]] virtual bool busy() const noexcept { return false; }
+  // Wake-up suppression (M7, msg/mailbox.h): before the loop blocks in epoll_wait, and after it
+  // returns. prepare_to_sleep() returning false means a message has arrived: don't block.
+  [[nodiscard]] virtual bool prepare_to_sleep() noexcept { return true; }
+  virtual void woke_up() noexcept {}
 
   // True while the loop must stop reading its sockets, so that TCP slows the clients down
   // (back-pressure, invariant 5).

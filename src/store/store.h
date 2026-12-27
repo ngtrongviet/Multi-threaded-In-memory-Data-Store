@@ -52,6 +52,9 @@ class Store final : public Keyspace {
   [[nodiscard]] std::optional<std::int64_t> next_expiry_ms() const noexcept;
 
   [[nodiscard]] bool rehashing() const noexcept { return dict_.rehashing(); }
+  // Dict::prefetch_bucket() and prefetch_entry(): hints, for sn mode's --prefetch (M7).
+  void prefetch_bucket(std::uint64_t hash) const noexcept { dict_.prefetch_bucket(hash); }
+  void prefetch_entry(std::uint64_t hash) const noexcept { dict_.prefetch_entry(hash); }
   // Idle work: see Dict::rehash_until().
   bool rehash_until(Deadline deadline) noexcept { return dict_.rehash_until(deadline); }
 

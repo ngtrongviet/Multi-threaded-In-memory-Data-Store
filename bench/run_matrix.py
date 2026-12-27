@@ -190,8 +190,10 @@ def load_settings(profile_name: str, matrix_path: Path, workloads_path: Path) ->
                         }
                         if "loads" in spec:
                             peak_spec = spec["peak"]
+                            # `system:` measures every system at the same offered load: that
+                            # system's peak (M7's candidates, at coreshard-sn's).
                             peak = Point(
-                                **common,
+                                **{**common, "system": peak_spec.get("system", name)},
                                 tool=tool_swaps.get(peak_spec["tool"], peak_spec["tool"]),
                                 pipeline=peak_spec["pipeline"],
                             )
@@ -325,6 +327,7 @@ def start_system(
         commands.append(
             [
                 *taskset(cpus),
+                *env_launcher(system),
                 str(args.server),
                 "--port",
                 str(port),
@@ -333,6 +336,7 @@ def start_system(
                 str(point.cores),
                 "--cpus",
                 cpu_list,
+                *[str(a) for a in system.get("args", [])],
             ]
         )
         endpoints.append(Endpoint(0, port, first, keys, cpus))
@@ -368,10 +372,111 @@ def start_system(
             processes.append(subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT))
         for endpoint, process in zip(endpoints, processes, strict=True):
             wait_until_ready(endpoint.port, process)
+            missing = [
+                lib
+                for lib in preload_libraries(system)
+                if mapped_library(Path(f"/proc/{process.pid}/maps"), lib) is None
+            ]
+            if missing:
+                raise RuntimeError(f"LD_PRELOAD={' '.join(missing)} isn't loaded in the server")
     except BaseException:
         stop_system(SystemUnderTest(endpoints, processes, commands, logs))
         raise
     return SystemUnderTest(endpoints, processes, commands, logs)
+
+
+def env_launcher(system: dict[str, Any]) -> list[str]:
+    """`env NAME=value ...` for a system's environment (M7's mimalloc: LD_PRELOAD), placed after
+    taskset in the command line. Both exec what follows, so the PID stays the server's, which
+    the CPU sampling and the profiler need; and commands.txt shows the variables."""
+    env = system.get("env") or {}
+    return ["env", *[f"{name}={value}" for name, value in env.items()]] if env else []
+
+
+def preload_libraries(system: dict[str, Any]) -> list[str]:
+    return str((system.get("env") or {}).get("LD_PRELOAD", "")).replace(":", " ").split()
+
+
+def mapped_library(maps: Path, library: str) -> str | None:
+    """The file a process has mapped for `library` (a name such as libmimalloc.so.2, or a path),
+    or None. ld.so only warns about an LD_PRELOAD it can't load and runs the program anyway, so
+    this is how a run knows that the allocator it measures is the one it asked for."""
+    stem = Path(library).name.split(".so")[0]
+    try:
+        lines = maps.read_text().splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        fields = line.split(maxsplit=5)
+        if len(fields) == 6 and Path(fields[5]).name.startswith(stem + ".so"):
+            return fields[5]
+    return None
+
+
+def preload_check(library: str) -> dict[str, str] | None:
+    """Loads `library` with LD_PRELOAD into a short-lived process: the file it maps and the
+    Debian package and version that file comes from, or None if it doesn't load."""
+    done = subprocess.run(
+        ["env", f"LD_PRELOAD={library}", "cat", "/proc/self/maps"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    with tempfile.NamedTemporaryFile("w", suffix=".maps") as maps:
+        maps.write(done.stdout)
+        maps.flush()
+        path = mapped_library(Path(maps.name), library)
+    if path is None:
+        return None
+    found = {"path": path}
+    with contextlib.suppress(OSError):
+        owner = subprocess.run(["dpkg", "-S", path], capture_output=True, text=True, check=False)
+        if owner.returncode == 0 and ": " in owner.stdout:
+            package = owner.stdout.split(": ", 1)[0].split(":")[0]  # libmimalloc2.0:amd64: path
+            found["package"] = package
+            found["version"] = capture(["dpkg-query", "-W", "-f=${Version}", package])
+    return found
+
+
+def ldconfig_paths(library: str) -> list[str]:
+    """Paths the dynamic linker's cache knows for `library`'s name with any version suffix:
+    libmimalloc.so.2.0 as well as libmimalloc.so.2, so no exact soname has to be guessed."""
+    stem = Path(library).name.split(".so")[0]
+    ldconfig = shutil.which("ldconfig") or "/sbin/ldconfig"
+    paths = []
+    for line in capture([ldconfig, "-p"]).splitlines():
+        name, arrow, path = line.strip().partition(" => ")
+        if arrow and name.split(" ")[0].startswith(stem + ".so") and path not in paths:
+            paths.append(path)
+    return paths
+
+
+def prepare_preloads(settings: Settings, names: set[str]) -> dict[str, dict[str, str]]:
+    """Before a run: every LD_PRELOAD of the systems in `names`, as a name or path that loads
+    here, written back into their settings so that each server's command line uses it. Returns,
+    for run.json, the file each one loads and its package's version. Stops if one won't load."""
+    found: dict[str, dict[str, str]] = {}
+    for name in sorted(names):
+        system = settings.systems[name]
+        libraries = preload_libraries(system)
+        if not libraries:
+            continue
+        resolved = []
+        for library in libraries:
+            for candidate in [library, *ldconfig_paths(library)]:
+                info = preload_check(candidate)
+                if info is not None:
+                    found[library] = info | {"as": candidate}
+                    resolved.append(candidate)
+                    break
+            else:
+                hint = " (sudo apt install libmimalloc2.0)" if "mimalloc" in library else ""
+                sys.exit(f"STOP: LD_PRELOAD={library} doesn't load here{hint}")
+        settings.systems[name] = {
+            **system,
+            "env": {**system["env"], "LD_PRELOAD": " ".join(resolved)},
+        }
+    return found
 
 
 def stop_system(sut: SystemUnderTest) -> list[str]:
@@ -1108,6 +1213,7 @@ def main() -> int:
     for program, needed in needs.items():
         if needed and shutil.which(program) is None and not Path(program).is_file():
             sys.exit(f"STOP: {program} isn't installed (or pass its path)")
+    preloads = prepare_preloads(settings, {p.system for p in settings.points})
     wanted = set(sum(settings.server_cpus.values(), [])) | set(settings.client_cpus)
     usable = os.sched_getaffinity(0)
     if not wanted <= usable:
@@ -1142,7 +1248,7 @@ def main() -> int:
             },
             "points": [dataclasses.asdict(p) | {"id": p.id} for p in settings.points],
             "order": [[p.id, rep] for _, order in plan(settings) for p, rep in order],
-            "environment": environment(args),
+            "environment": environment(args) | ({"preloads": preloads} if preloads else {}),
         }
         (run_dir / "run.json").write_text(json.dumps(manifest, indent=2) + "\n")
         for name in ("matrix.yaml", "workloads.yaml", "redis/redis.conf"):

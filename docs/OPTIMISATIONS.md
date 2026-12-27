@@ -47,4 +47,77 @@ No profile yet: `make profile` records one, and `bench/plot.py` writes it here.
 
 ## What was tried
 
-Measured after the profile, one change at a time.
+The first profile, run `20261228-084934-profile-27af504`, and the spec's list of candidates
+picked four changes. Each is an option of coreshard-server, off by default, so that one binary
+measures the code with and without it. With every option off, the server does what the profiled
+one did, apart from a few branches that the options add and that are then never taken; the
+baseline of each comparison is this binary with the options off.
+
+| Change | How it is turned on | What it goes after, in that profile |
+| --- | --- | --- |
+| Wake-up suppression | `--suppress-wakeups` (sn) | Writing and reading eventfds: 3.2% of the CPU time and 18% of the system calls |
+| Stop at a short read | `--stop-at-short-read` | The `recvfrom` that ends each read with EAGAIN: half of all `recvfrom` calls, a quarter of all system calls |
+| mimalloc | `LD_PRELOAD=libmimalloc.so.2` | `malloc` and `free`: 12.2% of the CPU time |
+| Prefetching forwarded keys | `--prefetch` (sn) | `Dict::lookup`, the top leaf function: 15.5% |
+
+Two of the spec's suggestions have nothing to work on here. One send per connection per
+iteration already holds: a connection's replies go out together once the iteration's reading is
+done, and the profile shows the read path's own sends at about 0.2% of the time; under strace,
+one `sendto` carried 9.75 requests. Bigger receive buffers wouldn't change anything either: each
+`recv` may take 64 KiB, far more than the requests that are waiting when it runs.
+
+**Wake-up suppression.** A shard writes another shard's eventfd after pushing messages to it, so
+that a sleeping shard wakes up. A shard that is awake doesn't need this: with the option, it
+looks in its rings on every loop iteration, and the others write its eventfd only once it has
+said that it is about to sleep. Between "nothing to do" and `epoll_wait` a message could arrive
+from a producer that still saw it awake, and it would wait in the ring until something else woke
+the shard. The handshake, Dekker's, closes that gap (`src/msg/mailbox.h`): the shard sets its
+`sleeping` flag, then looks in its rings; a producer pushes, then reads the flag. All four are
+seq_cst operations, so they fall in one order that each thread's program order respects, and at
+least one side sees the other: the shard finds the message and doesn't sleep, or the producer
+sees the flag and writes the eventfd. The producer's side is a seq_cst read-modify-write of the
+ring's tail rather than a fence, because GCC 13 rejects `std::atomic_thread_fence` under TSan. The
+cost: a shard reads every inbound ring's tail on every iteration, and a producer does one locked
+instruction per destination per iteration. `WakeSuppression.NoWakeUpIsLostUnderStress` sends
+458,641 messages from 3 producers in bursts to a consumer that sleeps between them (6,835 to
+7,659 times in three sandbox runs), and counts lost wake-ups: there must be none, in every build,
+TSan's included. A planted variant, a shard that sleeps without saying so, must lose some.
+
+**Stop at a short read.** A connection reads its socket until `recv` says EAGAIN, and under load
+that last `recv` usually finds nothing. With the option, a `recv` that returns less than it asked
+for ends the reading: the socket's receive queue was empty when it ran, and level-triggered
+epoll reports the socket again if more has arrived since.
+
+**mimalloc.** Every forwarded request is allocated by one shard and freed by another (the origin
+allocates the Request and copies its arguments; the owner frees them, and allocates the Response
+that the origin frees). mimalloc returns a block freed by another thread to the heap of the
+thread that allocated it, which suits this pattern; preloaded with `LD_PRELOAD` (Ubuntu's
+package `libmimalloc2.0`), it replaces `malloc` and `free` without a rebuild. The benchmark
+harness checks that the server really mapped the library, since the dynamic linker only warns
+about a preload it can't find, and records its version in `run.json`.
+
+**Prefetching forwarded keys.** With 1M keys, 64-byte values and 88-byte entries, the keyspace is
+far larger than the CPU's caches, so a lookup of a random key likely waits for memory most of its
+time. With the option, a request forwarded to another shard carries its key's hash, and the
+owner drains its rings 8 messages at a time: before the first of them runs, it asks for every
+request's bucket, then for every bucket's first entry, so that the batch waits for memory about
+once rather than once per request. Only forwarded requests can be batched this way, about 3 in 4
+at 4 shards with uniform keys: a connection's own commands run as they are parsed.
+
+### The measurements
+
+`make bench-opt` (about 75 minutes) runs `bench/matrix.yaml`'s profile `opt`: coreshard sn and
+the four candidates, 5 runs of each in one shuffled session, so that drift over the session
+spreads over all of them. Throughput comes from memtier at pipeline depth 16 (the headline
+configuration of F1); p99 from coreshard-loadgen at 70% of coreshard sn's peak at depth 1, the
+same offered load for every candidate. `bench/optimisations.py` writes the table below from the
+run in `results/raw/`.
+
+**The rule for keeping a change** (spec M7: "keep a change only if it beats the run-to-run
+spread by more than 5%"): its throughput or its p99 is better by more than 5%, as the table
+rounds it, and each of its 5 runs beats each of coreshard sn's, so the gain is larger than the
+spread of either; and neither number is worse by the same test.
+
+<!-- generated:optimisations -->
+No measurements yet: `make bench-opt` runs them and `bench/optimisations.py` writes them here.
+<!-- /generated:optimisations -->

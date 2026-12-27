@@ -115,6 +115,14 @@ jobs:
                 "$venv/bin/pytest" tests/integration -q
             done
           done
+          # Spec M7: the candidate optimisations change how shards wake each other, drain their
+          # rings and read their sockets, never a reply. Every suite again with all of them on.
+          for args in "--mode=sn --threads 4 --suppress-wakeups --prefetch --stop-at-short-read" \
+                      "--mode=locked --threads 4 --stop-at-short-read"; do
+            echo "--- $args"
+            CORESHARD_SERVER="build/${{ matrix.preset }}/coreshard-server" \
+            CORESHARD_SERVER_ARGS="$args" "$venv/bin/pytest" tests/integration -q
+          done
 
       - name: Stress tests (lost updates, sn invariants, back-pressure)
         if: matrix.preset == 'release' || matrix.preset == 'asan' || matrix.preset == 'tsan'
@@ -133,6 +141,12 @@ jobs:
           # and the shards keep pausing their sockets. No hang, and every reply still right.
           python3 tests/stress/counters.py --server "$server" --mode sn --queue-capacity 8
           python3 tests/stress/invariants.py --server "$server" --queue-capacity 8
+          # Spec M7: the same with the candidate optimisations on; under tsan, wake-up
+          # suppression's handshake in the whole server, not only in its own unit test.
+          m7=(--server-arg=--suppress-wakeups --server-arg=--prefetch --server-arg=--stop-at-short-read)
+          python3 tests/stress/counters.py --server "$server" --mode sn "${m7[@]}"
+          python3 tests/stress/invariants.py --server "$server" "${m7[@]}"
+          python3 tests/stress/invariants.py --server "$server" --queue-capacity 8 "${m7[@]}"
 
       - name: Micro-benchmark smoke run (dict_bench at 1,000 keys)
         if: matrix.preset == 'release'
@@ -154,7 +168,8 @@ jobs:
           "$venv/bin/python" bench/plot.py "$(ls -d "$runs"/*-smoke-*)" \
             --out "${RUNNER_TEMP:-/tmp}/bench-figures" --no-docs
           ls -l "${RUNNER_TEMP:-/tmp}/bench-figures"
-          # bench/profiling.py's readers of folded stacks and of strace's table (spec M7).
+          # bench/profiling.py's readers of folded stacks and of strace's table, and
+          # bench/optimisations.py's keep rule (spec M7).
           "$venv/bin/python" -m unittest discover -s tests/bench -v
 
       - name: Static analysis (clang-tidy 18)

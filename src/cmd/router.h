@@ -21,8 +21,12 @@ using ShardId = std::uint16_t;
 // The shard that owns `key`: the high 32 bits of XXH3, modulo the shard count, the same bits M3
 // uses for stripes. Each shard's own hash table (M5) indexes buckets by the low bits, which stay
 // independent of the shard this way.
+[[nodiscard]] inline ShardId shard_of_hash(std::uint64_t hash, std::size_t shards) noexcept {
+  return static_cast<ShardId>((hash >> 32U) % shards);
+}
+
 [[nodiscard]] inline ShardId shard_of(std::string_view key, std::size_t shards) noexcept {
-  return static_cast<ShardId>((hash_key(key) >> 32U) % shards);
+  return shard_of_hash(hash_key(key), shards);
 }
 
 // A multi-key command splits into units: a key and the arguments that travel with it, key_step

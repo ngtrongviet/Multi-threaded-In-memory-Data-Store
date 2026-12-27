@@ -44,6 +44,10 @@ struct ConnectionLimits {
   // loop reading its socket forever, starving every other client and the shutdown signal.
   // Level-triggered epoll reports the unread rest on the next iteration, so nothing is lost.
   std::size_t read_budget_bytes = std::size_t{1} << 20;
+  // --stop-at-short-read (M7, docs/OPTIMISATIONS.md): a recv that returns less than it asked for
+  // emptied the socket, so skip the next one, which would only say EAGAIN. Level-triggered epoll
+  // reports the socket again if more arrived in between.
+  bool stop_at_short_read = false;
 };
 
 // Why a connection finished. The first three let the replies already due reach the client,

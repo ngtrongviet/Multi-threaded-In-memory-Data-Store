@@ -67,7 +67,9 @@ KERNEL_SETTINGS = {
 
 # ---------------------------------------------------------------------------------------------
 # Reading the folded stacks: one line per distinct stack, "root;caller;...;leaf count". With
-# stackcollapse-perf.pl --kernel, kernel functions end in "_[k]".
+# stackcollapse-perf.pl --kernel, kernel functions end in "_[k]". The count is the sum of the
+# stack's sample periods, not of its samples: for cpu-clock, the nanoseconds since each sample's
+# previous one (about 1,001,001 at 999 Hz), so the counts are CPU time in ns.
 
 KERNEL_SUFFIX = "_[k]"
 SYSCALL_FRAME = re.compile(r"^__(?:x64|ia32|arm64)_sys_(\w+)$")
@@ -118,24 +120,36 @@ def area_of(frames: list[str]) -> str:
     return "other user space"
 
 
+# Parts of a C++ name whose brackets are not arguments or template parameters.
+UNBRACKETED = re.compile(
+    r"\(anonymous namespace\)|operator(?:<=>|<<=|>>=|<<|>>|<=|>=|->\*|->|\(\)|\[\]|<|>)"
+)
+
+
 def short_name(frame: str) -> str:
     """A C++ frame without its arguments, so overloads and templates add up under one name."""
     name, kernel = strip_kernel(frame)
+    kept: list[str] = []
+
+    def hide(match: re.Match[str]) -> str:  # a placeholder no symbol contains
+        kept.append(match.group(0))
+        return f"\0{len(kept) - 1}\0"
+
     depth, out = 0, []
-    for char in name:
+    for char in UNBRACKETED.sub(hide, name):
         if char in "(<":
             depth += 1
         elif char in ")>" and depth > 0:
             depth -= 1
         elif depth == 0:
             out.append(char)
-    short = "".join(out).strip() or name
+    short = re.sub(r"\0(\d+)\0", lambda m: kept[int(m.group(1))], "".join(out)).strip() or name
     return f"{short} [kernel]" if kernel else short
 
 
 @dataclasses.dataclass
 class FoldedSummary:
-    samples: int = 0
+    cpu_ns: int = 0  # the counts' sum: CPU time (see above)
     areas: Counter[str] = dataclasses.field(default_factory=Counter)
     self_time: Counter[str] = dataclasses.field(default_factory=Counter)
     inclusive: Counter[str] = dataclasses.field(default_factory=Counter)  # coreshard frames only
@@ -148,7 +162,7 @@ class FoldedSummary:
         frames = stack.split(";")[1:]  # the first is the process name
         if not frames:
             return
-        self.samples += count
+        self.cpu_ns += count
         self.areas[area_of(frames)] += count
         self.self_time[short_name(frames[-1])] += count
         for name in {short_name(f) for f in frames if "coreshard::" in f}:
@@ -476,6 +490,7 @@ def run_profile(args: argparse.Namespace) -> int:
         "point": point.id,
         "system": args.system,
         "cores": point.cores,
+        "perf_seconds": args.seconds,
     }
     problems: list[str] = []
     sut = rm.start_system(settings, args, point, run_dir)
@@ -512,11 +527,11 @@ def run_profile(args: argparse.Namespace) -> int:
                 run_dir / "perf.folded.gz",
                 run_dir / "perf.log",
             )
-            profile["samples"] = folded.samples
-            profile["areas"] = ranked(folded.areas, folded.samples, 40)
-            profile["self"] = ranked(folded.self_time, folded.samples, 25)
-            profile["inclusive"] = ranked(folded.inclusive, folded.samples, 25)
-            if folded.samples == 0:
+            profile["cpu_ns"] = folded.cpu_ns
+            profile["areas"] = ranked(folded.areas, folded.cpu_ns, 40)
+            profile["self"] = ranked(folded.self_time, folded.cpu_ns, 25)
+            profile["inclusive"] = ranked(folded.inclusive, folded.cpu_ns, 25)
+            if folded.cpu_ns == 0:
                 problems.append("perf recorded no samples")
         except (RuntimeError, OSError) as error:
             problems.append(f"{type(error).__name__}: {error}")
@@ -539,23 +554,39 @@ def thousands(value: float) -> str:
     return f"{value:,.0f}"
 
 
-def report(profile: dict[str, Any], rows: int = 12) -> str:
+def cpu_ns(profile: dict[str, Any]) -> int:
+    """The profile's CPU time in ns. Runs before the key's name changed stored the same sum, the
+    folded counts', as "samples"."""
+    return int(profile.get("cpu_ns", profile.get("samples", 0)))
+
+
+def report(profile: dict[str, Any], rows: int = 12, perf_seconds: float | None = None) -> str:
+    """The profile as Markdown. `perf_seconds`: perf's window, for runs whose profile.json
+    doesn't hold it (their run.json does)."""
     out = [f"Profile `{profile['run']}`: {profile['point']}."]
+    seconds = profile.get("perf_seconds", perf_seconds)
+    total = cpu_ns(profile)
     if profile.get("throughput_rps") is not None:
         cpu = profile.get("server_cpu") or {}
         busiest = sorted(cpu.values(), reverse=True)[: int(profile.get("cores", 4))]
         shares = " / ".join(f"{v:.0%}" for v in busiest)
-        out.append(
-            f"While perf recorded: {thousands(profile['throughput_rps'])} requests/s; "
-            f"{profile.get('samples', 0):,} samples; the busiest server threads {shares} busy."
-        )
+        line = f"While perf recorded: {thousands(profile['throughput_rps'])} requests/s; "
+        if total and seconds:
+            per_request = total / 1e3 / (profile["throughput_rps"] * seconds)
+            line += (
+                f"{total / 1e9:.1f} s of server CPU time in {seconds:g} s, "
+                f"{total / 1e9 / seconds:.2f} CPUs, or {per_request:.2f} µs per request; "
+            )
+        out.append(line + f"the busiest server threads {shares} busy.")
     if profile.get("areas"):
         out += [
             "",
-            "| Where the time went | Samples | Share |",
+            "| Where the time went | CPU time (s) | Share |",
             "| --- | ---: | ---: |",
         ]
-        out += [f"| {name} | {n:,} | {pct:.1f}% |" for name, n, pct in profile["areas"][:rows]]
+        out += [
+            f"| {name} | {n / 1e9:.1f} | {pct:.1f}% |" for name, n, pct in profile["areas"][:rows]
+        ]
         out += [
             "",
             "| coreshard function (with what it calls) | Share |",
@@ -615,7 +646,9 @@ def main() -> int:
     )
     args = parser.parse_args()
     if args.report:
-        print(report(json.loads((args.report / "profile.json").read_text())))
+        manifest = json.loads((args.report / "run.json").read_text())
+        profile = json.loads((args.report / "profile.json").read_text())
+        print(report(profile, perf_seconds=manifest["settings"]["perf_seconds"]))
         return 0
     return run_profile(args)
 

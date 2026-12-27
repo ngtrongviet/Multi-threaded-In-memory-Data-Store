@@ -127,7 +127,7 @@ Server::Server(const cmd::CommandTable& table, const ServerConfig& config)
     mailbox_ = std::make_unique<msg::Mailbox>(config.threads, config.queue_capacity);
     for (std::size_t i = 0; i < config.threads; ++i) {
       dispatchers_.push_back(std::make_unique<ShardDispatcher>(
-          static_cast<cmd::ShardId>(i), *mailbox_, table, config.overflow_limit));
+          static_cast<cmd::ShardId>(i), *mailbox_, table, config.overflow_limit, config.tuning));
     }
   }
   loops_.reserve(listeners.size());

@@ -964,15 +964,18 @@ def figure_f6(profile_dir: Path, out: Path) -> str:
     manifest = json.loads((profile_dir / "run.json").read_text())
     seconds = manifest["settings"]["perf_seconds"]
     hertz = manifest["settings"]["frequency_hz"]
+    import profiling  # bench/profiling.py: what its counts are
+
+    cpu_s = profiling.cpu_ns(profile) / 1e9
     about = (
         f"Run `{profile_dir.name}`: {profile['point']}, "
         f"{profile.get('throughput_rps', 0):,.0f} requests/s while perf sampled every server "
-        f"thread at {hertz} Hz for {seconds:g} s ({profile.get('samples', 0):,} samples). "
-        "Each box is a function, as wide as its share of the samples, above the function that "
-        "called it; kernel functions end in `_[k]`. The analysis is in "
+        f"thread at {hertz} Hz for {seconds:g} s ({cpu_s:.1f} s of CPU time). Each box is a "
+        "function, as wide as its share of the CPU time, above the function that called it; "
+        "kernel functions end in `_[k]`. The analysis is in "
         "[OPTIMISATIONS.md]({docs}/OPTIMISATIONS.md)."
     )
-    if not folded.exists() or not profile.get("samples"):
+    if not folded.exists() or not cpu_s:
         return f"No flame graph: run `{profile_dir.name}` has no samples."
     target = out / "F6_flame.svg"
     if not script.is_file():
@@ -991,7 +994,7 @@ def figure_f6(profile_dir: Path, out: Path) -> str:
         "--minwidth",
         "0.5",
         "--countname",
-        "samples",
+        "ns",  # stackcollapse-perf.pl sums cpu-clock's sample periods: nanoseconds
     ]
     # flamegraph.pl reads the stacks themselves: a GzipFile's fileno() is the compressed file's.
     drawn = subprocess.run(
@@ -1008,7 +1011,11 @@ def figure_f6(profile_dir: Path, out: Path) -> str:
 def table_profile(profile_dir: Path) -> str:
     import profiling  # bench/profiling.py: the same summary its run printed
 
-    return profiling.report(json.loads((profile_dir / "profile.json").read_text()))
+    manifest = json.loads((profile_dir / "run.json").read_text())
+    return profiling.report(
+        json.loads((profile_dir / "profile.json").read_text()),
+        perf_seconds=manifest["settings"]["perf_seconds"],
+    )
 
 
 # ---------------------------------------------------------------------------------------------

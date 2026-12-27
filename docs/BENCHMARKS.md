@@ -21,6 +21,7 @@ script or the run and regenerate.
 | `make bench-all` | the whole matrix in `bench/matrix.yaml`, then every figure and table | 5.5 h |
 | `make figures` | the figures and tables again, from the newest full run (F6 from the newest profile run) | 10 s |
 | `make profile` | F6, the flame graph, and system calls per request (`bench/profiling.py`), then `make figures` | 3 min |
+| `make bench-opt` | M7's candidate optimisations against coreshard sn, and their table in [OPTIMISATIONS.md](OPTIMISATIONS.md) (`bench/optimisations.py`) | 75 min |
 
 Each needs a release build (`make build` runs first), `memtier_benchmark` and `redis-server` from
 the Redis APT repository (spec §9 step 3; the versions are in `results/ENVIRONMENT.md`), and the

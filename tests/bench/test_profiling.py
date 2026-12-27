@@ -102,6 +102,22 @@ class FoldedStacksTest(unittest.TestCase):
         )
         self.assertEqual(profiling.short_name("tcp_sendmsg_[k]"), "tcp_sendmsg [kernel]")
 
+    def test_short_names_keep_anonymous_namespaces_and_operators(self) -> None:
+        self.assertEqual(
+            profiling.short_name(
+                "coreshard::cmd::(anonymous namespace)::get_command(coreshard::cmd::Args)"
+            ),
+            "coreshard::cmd::(anonymous namespace)::get_command",
+        )
+        self.assertEqual(
+            profiling.short_name("std::operator<< <std::char_traits<char> >(std::ostream&, char)"),
+            "std::operator<<",
+        )
+        self.assertEqual(
+            profiling.short_name("std::_Function_handler<void ()>::operator()(int) const"),
+            "std::_Function_handler::operator() const",
+        )
+
     def test_summary_counts_samples_areas_and_callers_once_per_stack(self) -> None:
         recursive = (
             "coreshard-serve;coreshard::server::EventLoop::run_once(int);"
@@ -109,7 +125,7 @@ class FoldedStacksTest(unittest.TestCase):
         )
         lines = [f"{SEND} 30", f"{WAKE} 10", f"{ALLOC} 5", f"{recursive} 5", "garbage", ""]
         summary = profiling.summarize_folded(lines)
-        self.assertEqual(summary.samples, 50)
+        self.assertEqual(summary.cpu_ns, 50)
         self.assertEqual(summary.areas["syscall sendto"], 30)
         self.assertEqual(summary.areas["RESP parser"], 5)
         self.assertEqual(summary.inclusive["coreshard::server::EventLoop::run_once"], 50)
@@ -124,10 +140,11 @@ class FoldedStacksTest(unittest.TestCase):
             "cores": 4,
             "throughput_rps": 790000.0,
             "server_cpu": {"a/1": 1.0, "a/2": 0.99, "a/3": 0.98, "a/4": 0.97, "a/5": 0.02},
-            "samples": summary.samples,
-            "areas": profiling.ranked(summary.areas, summary.samples, 10),
-            "self": profiling.ranked(summary.self_time, summary.samples, 10),
-            "inclusive": profiling.ranked(summary.inclusive, summary.samples, 10),
+            "perf_seconds": 30.0,
+            "cpu_ns": summary.cpu_ns * 1_000_000_000,
+            "areas": profiling.ranked(summary.areas, summary.cpu_ns, 10),
+            "self": profiling.ranked(summary.self_time, summary.cpu_ns, 10),
+            "inclusive": profiling.ranked(summary.inclusive, summary.cpu_ns, 10),
             "strace": {
                 "requests": 1_000_000,
                 "throughput_rps": 100_000.0,
@@ -137,12 +154,20 @@ class FoldedStacksTest(unittest.TestCase):
             },
             "problems": [],
         }
+        # The counts are ns: here, 3 s and 1 s of CPU time.
+        profile["areas"] = [[n, c * 1_000_000_000, p] for n, c, p in profile["areas"]]
         text = profiling.report(profile)
-        self.assertIn("| syscall sendto | 3 | 75.0% |", text)
+        self.assertIn("| syscall sendto | 3.0 | 75.0% |", text)
+        self.assertIn("4.0 s of server CPU time in 30 s, 0.13 CPUs, or 0.17 µs per request", text)
         self.assertIn("790,000 requests/s", text)
         self.assertIn("100% / 99% / 98% / 97% busy", text)
         self.assertIn("0.258 system calls per request", text)
         self.assertIn("| `recvfrom` | 128,681 | 64,321 | 0.129 |", text)
+
+    def test_reports_of_older_runs_read_their_samples_key(self) -> None:
+        older = {"run": "r", "point": "p", "throughput_rps": 1e6, "samples": 2_000_000_000}
+        self.assertIn("2.0 s of server CPU time in 2 s", profiling.report(older, perf_seconds=2))
+        self.assertNotIn("CPU time", profiling.report(older))  # no window: no rate
 
 
 if __name__ == "__main__":

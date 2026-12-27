@@ -8,10 +8,12 @@
 
 namespace coreshard::msg {
 
-Outbox::Outbox(std::size_t self, Mailbox& mailbox, std::size_t overflow_limit)
+Outbox::Outbox(std::size_t self, Mailbox& mailbox, std::size_t overflow_limit,
+               bool suppress_wakeups)
     : mailbox_(mailbox),
       self_(self),
       overflow_limit_(overflow_limit),
+      suppress_wakeups_(suppress_wakeups),
       overflow_(mailbox.shards()),
       notify_(mailbox.shards(), 0) {}
 
@@ -41,10 +43,18 @@ void Outbox::flush() {
     }
   }
   for (std::size_t dst = 0; dst < notify_.size(); ++dst) {
-    if (notify_[dst] != 0) {
-      notify_[dst] = 0;
-      mailbox_.notify(dst);
+    if (notify_[dst] == 0) {
+      continue;
     }
+    notify_[dst] = 0;
+    if (suppress_wakeups_) {
+      // The producer's side of the handshake (msg/mailbox.h): publish, then look.
+      mailbox_.ring(self_, dst).publish_seq_cst();
+      if (!mailbox_.sleeping(dst)) {
+        continue;  // awake: it drains its rings this iteration or the next without being woken
+      }
+    }
+    mailbox_.notify(dst);
   }
 }
 

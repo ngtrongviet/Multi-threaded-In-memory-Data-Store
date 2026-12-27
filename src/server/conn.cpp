@@ -89,6 +89,9 @@ void Connection::read_and_execute() {
       if (reading_ && in_.size() > limits_.max_input_bytes) {
         close_now(CloseReason::kInputLimit);
       }
+      if (limits_.stop_at_short_read && received < kReadChunk) {
+        return;  // the receive queue was empty: see ConnectionLimits
+      }
     } else if (n == 0) {
       stop_reading(CloseReason::kClientClosed);
     } else if (errno == EAGAIN || errno == EWOULDBLOCK) {

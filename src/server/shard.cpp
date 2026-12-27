@@ -19,6 +19,7 @@
 #include "cmd/table.h"
 #include "msg/messages.h"
 #include "server/conn.h"
+#include "util/hash.h"
 
 namespace coreshard::server {
 
@@ -38,13 +39,15 @@ void ShardKeyspace::check_thread() const noexcept {
 }
 
 ShardDispatcher::ShardDispatcher(cmd::ShardId self, msg::Mailbox& mailbox,
-                                 const cmd::CommandTable& table, std::size_t overflow_limit)
+                                 const cmd::CommandTable& table, std::size_t overflow_limit,
+                                 ShardTuning tuning)
     : self_(self),
       shards_(mailbox.shards()),
       mailbox_(mailbox),
       table_(table),
       keyspace_(self, mailbox.shards()),
-      outbox_(self, mailbox, overflow_limit) {}
+      tuning_(tuning),
+      outbox_(self, mailbox, overflow_limit, tuning.suppress_wakeups) {}
 
 bool ShardDispatcher::command(Connection& conn, cmd::Args args, const Clock& clock, Buffer& out) {
   const cmd::CommandSpec* const spec = cmd::lookup(table_, args, out);
@@ -62,12 +65,12 @@ bool ShardDispatcher::command(Connection& conn, cmd::Args args, const Clock& clo
     return cmd::run(*spec, args, keyspace_, clock, out);  // no keys (PING, QUIT...): run here
   }
   if ((spec->flags & cmd::kMultikey) == 0) {
-    const cmd::ShardId owner =
-        cmd::shard_of(args[static_cast<std::size_t>(spec->first_key)], shards_);
+    const std::uint64_t hash = hash_key(args[static_cast<std::size_t>(spec->first_key)]);
+    const cmd::ShardId owner = cmd::shard_of_hash(hash, shards_);
     if (owner == self_) {
       return cmd::run(*spec, args, keyspace_, clock, out);
     }
-    forward(conn, *spec, args, owner);
+    forward(conn, *spec, args, owner, tuning_.prefetch ? hash : 0);
     return false;
   }
   if (!cmd::splits_into_units(*spec, args.size())) {
@@ -89,10 +92,10 @@ bool ShardDispatcher::command(Connection& conn, cmd::Args args, const Clock& clo
 }
 
 void ShardDispatcher::forward(Connection& conn, const cmd::CommandSpec& spec, cmd::Args args,
-                              cmd::ShardId owner) {
+                              cmd::ShardId owner, std::uint64_t key_hash) {
   const std::uint32_t slot = conn.open_slot(1, cmd::Gather::kNone, shards_, {});
   send_request(owner, {.conn_id = conn.id(), .slot = slot, .part = owner}, spec,
-               std::vector<std::string>(args.begin(), args.end()));
+               std::vector<std::string>(args.begin(), args.end()), key_hash);
 }
 
 void ShardDispatcher::broadcast(Connection& conn, const cmd::CommandSpec& spec, cmd::Args args,
@@ -149,39 +152,109 @@ void ShardDispatcher::scatter(Connection& conn, const cmd::CommandSpec& spec, cm
 }
 
 void ShardDispatcher::send_request(cmd::ShardId dst, const msg::ReplyAddress& to,
-                                   const cmd::CommandSpec& spec, std::vector<std::string> args) {
+                                   const cmd::CommandSpec& spec, std::vector<std::string> args,
+                                   std::uint64_t key_hash) {
   auto request = std::make_unique<msg::Request>();
   request->to = to;
   request->command = &spec;
   request->args = std::move(args);
+  request->key_hash = key_hash;
   outbox_.send(dst, std::move(request));
 }
 
 void ShardDispatcher::end_iteration(ResponseSink& sink, const Clock& clock, bool inbox_ready) {
-  if (inbox_ready || inbox_left_) {
-    // Reset the eventfd before draining: a message pushed after this point re-arms it, so it
-    // can't sit in a ring with nobody woken for it.
-    mailbox_.clear(self_);
+  // With --suppress-wakeups nobody writes this shard's eventfd while it is awake, so it looks in
+  // its rings on every iteration; the eventfd needs resetting only when it was written.
+  if (inbox_ready || inbox_left_ || tuning_.suppress_wakeups) {
+    if (inbox_ready || !tuning_.suppress_wakeups) {
+      // Reset the eventfd before draining: a message pushed after this point re-arms it, so it
+      // can't sit in a ring with nobody woken for it.
+      mailbox_.clear(self_);
+    }
     inbox_left_ = false;
     for (std::size_t src = 0; src < shards_; ++src) {
-      if (src == self_) {
-        continue;
-      }
-      msg::Ring& ring = mailbox_.ring(src, self_);
-      // At most one ring's worth per source per iteration, so a flood from one shard can't keep
-      // this loop from its own sockets.
-      std::size_t handled = 0;
-      msg::Message message;
-      while (handled < ring.capacity() && ring.try_pop(message)) {
-        handle(message, static_cast<cmd::ShardId>(src), sink, clock);
-        ++handled;
-      }
-      if (handled == ring.capacity()) {
+      if (src != self_ && drain(static_cast<cmd::ShardId>(src), sink, clock)) {
         inbox_left_ = true;
       }
     }
   }
   outbox_.flush();  // this iteration's messages, and their destinations' wake-ups, once each
+}
+
+bool ShardDispatcher::drain(cmd::ShardId src, ResponseSink& sink, const Clock& clock) {
+  msg::Ring& ring = mailbox_.ring(src, self_);
+  // At most one ring's worth per source per iteration, so a flood from one shard can't keep this
+  // loop from its own sockets.
+  std::size_t handled = 0;
+  if (!tuning_.prefetch) {
+    msg::Message message;
+    while (handled < ring.capacity() && ring.try_pop(message)) {
+      handle(message, src, sink, clock);
+      ++handled;
+    }
+    return handled == ring.capacity();
+  }
+  while (handled < ring.capacity()) {
+    std::size_t taken = 0;
+    while (taken < batch_.size() && handled + taken < ring.capacity() &&
+           ring.try_pop(batch_[taken])) {
+      ++taken;
+    }
+    const std::span<msg::Message> batch = std::span(batch_).first(taken);
+    prefetch(batch);
+    for (msg::Message& message : batch) {
+      handle(message, src, sink, clock);
+      message = msg::Message{};  // freed now, as the loop above frees each at its next pop
+    }
+    handled += taken;
+    if (taken < batch_.size()) {
+      break;  // the ring is empty
+    }
+  }
+  return handled == ring.capacity();
+}
+
+void ShardDispatcher::prefetch(std::span<msg::Message> batch) noexcept {
+  // Each pass asks for one more step of each lookup's chain of loads (the message, which another
+  // core wrote; its key's bucket; the bucket's first entry), so a batch waits for each kind of
+  // miss once rather than once per request.
+  const store::Store& store = keyspace_.store();
+  for (const msg::Message& message : batch) {
+    if (const auto* const request = std::get_if<std::unique_ptr<msg::Request>>(&message)) {
+      __builtin_prefetch(request->get());
+    } else if (const auto* const response = std::get_if<std::unique_ptr<msg::Response>>(&message)) {
+      __builtin_prefetch(response->get());
+    }
+  }
+  for (msg::Message& message : batch) {
+    if (const auto* const request = std::get_if<std::unique_ptr<msg::Request>>(&message)) {
+      if ((*request)->key_hash != 0) {
+        store.prefetch_bucket((*request)->key_hash);
+      }
+    }
+  }
+  for (msg::Message& message : batch) {
+    if (const auto* const request = std::get_if<std::unique_ptr<msg::Request>>(&message)) {
+      if ((*request)->key_hash != 0) {
+        store.prefetch_entry((*request)->key_hash);
+      }
+    }
+  }
+}
+
+bool ShardDispatcher::prepare_to_sleep() noexcept {
+  if (!tuning_.suppress_wakeups) {
+    return true;  // every push writes the eventfd: nothing to announce
+  }
+  announced_sleep_ = true;
+  return mailbox_.prepare_to_sleep(self_);
+}
+
+void ShardDispatcher::woke_up() noexcept {
+  if (announced_sleep_) {
+    announced_sleep_ = false;
+    mailbox_.woke_up(self_);
+  }
 }
 
 void ShardDispatcher::handle(msg::Message& message, cmd::ShardId from, ResponseSink& sink,

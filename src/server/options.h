@@ -39,7 +39,16 @@ struct Options {
   std::size_t threads = 1;  // event-loop threads (spec M3 task 1); in sn mode, shards
   std::vector<int> cpus;    // empty: no pinning; otherwise one CPU per thread (spec M3 task 2)
   std::size_t queue_capacity = kDefaultQueueCapacity;  // sn mode: messages per ring
+  // M7's candidate optimisations (docs/OPTIMISATIONS.md), all off by default, so that one binary
+  // is measured with and without each.
+  bool suppress_wakeups = false;    // sn mode: wake another shard only while it sleeps
+  bool prefetch = false;            // sn mode: prefetch forwarded keys' buckets, a batch at a time
+  bool stop_at_short_read = false;  // stop reading a socket at a short read, not at EAGAIN
 };
+
+// The candidates that `options` turns on, by their option names without the dashes, e.g.
+// "suppress-wakeups,prefetch"; empty if none. The startup line and run.json show it.
+[[nodiscard]] std::string optimisations(const Options& options);
 
 // Parsing ended the program's work instead: --help or --version was handled, or the arguments
 // were rejected. The message has already been printed; main() only returns this code.
