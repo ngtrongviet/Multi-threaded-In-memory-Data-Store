@@ -378,7 +378,10 @@ the right model, and checks the new tool at low load, where the two must agree.
   depend on replies; that is what makes the load open loop.
 - **Latency from the intended time:** a request goes out at its scheduled time, or as soon as its
   connection's pipeline has room, and its latency runs from the scheduled time. Time spent waiting
-  for a full pipeline is the server's doing, so latency includes it.
+  for a full pipeline is the server's doing, so latency includes it. Each request is also timed
+  from its actual send, the clock memtier uses, for one purpose: the low-load cross-check with
+  memtier. That clock leaves out the send lag and any wait for room in the pipeline, so it hides
+  queueing as a closed loop does, and it is never reported as latency.
 - **Send lag measures the tool, not the server:** actual minus intended send time, counted from
   when the pipeline last got room. Sleeping in `epoll_pwait2` with a nanosecond timeout and 1 ns
   of timer slack (Linux adds 50 µs by default) keeps it to tens of microseconds; a run with a p99

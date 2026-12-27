@@ -136,6 +136,11 @@ std::string to_json(const Report& report) {
              result.latency,
              {{"p50", 50.0}, {"p90", 90.0}, {"p99", 99.0}, {"p99.9", 99.9}, {"p99.99", 99.99}}) +
          ",\n";
+  // From the actual send, as memtier times: for the low-load cross-check only (engine.h).
+  out += "  \"latency_from_send_us\": " +
+         percentiles(result.latency_from_send,
+                     {{"p50", 50.0}, {"p90", 90.0}, {"p99", 99.0}, {"p99.9", 99.9}}) +
+         ",\n";
   out += "  \"send_lag_us\": " +
          percentiles(result.send_lag, {{"p50", 50.0}, {"p99", 99.0}, {"p99.9", 99.9}}) + ",\n";
   out += "  \"thread_cpu\": " + cpu + ",\n";

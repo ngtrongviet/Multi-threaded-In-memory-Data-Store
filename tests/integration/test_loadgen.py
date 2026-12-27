@@ -76,6 +76,12 @@ def test_an_open_loop_run_completes_every_request_due_in_its_window(
     assert abs(summary["throughput_rps"] - 2000) < 200
     assert summary["latency_us"]["count"] == summary["completed"]
     assert summary["send_lag_us"]["count"] == summary["scheduled"]
+    # Timed from the send instead (memtier's clock, for the cross-check): the same requests, and
+    # none slower, since each goes out at or after its intended time.
+    from_send = summary["latency_from_send_us"]
+    assert from_send["count"] == summary["completed"]
+    for key in ("p50", "p99", "max"):
+        assert from_send[key] <= summary["latency_us"][key], (key, from_send, summary["latency_us"])
 
 
 def test_mget_and_zipf_runs_get_no_errors(server: Server, tmp_path: Path) -> None:
@@ -105,6 +111,9 @@ def test_a_closed_loop_run_keeps_its_pipelines_full(server: Server, tmp_path: Pa
     assert summary["completed"] > 100
     assert summary["error_replies"] == 0
     assert summary["unfinished"] == 0
+    # Closed loop: a request's intended time is its send, so both clocks give the same numbers.
+    from_send, latency = summary["latency_from_send_us"], summary["latency_us"]
+    assert {key: latency[key] for key in from_send} == from_send
 
 
 def test_a_zipf_theta_outside_its_range_is_refused(server: Server) -> None:
@@ -123,7 +132,8 @@ def test_a_server_stall_shows_up_in_open_loop_latency(server: Server, tmp_path: 
     """Coordinated omission, corrected: the server is frozen for 300 ms mid-run. Requests keep
     falling due on schedule meanwhile, and each is charged from its intended send time, so the
     stall shows up in the tail, not only in the few requests that were in flight when it began
-    (all that a closed-loop client, which stops sending, would see)."""
+    (all that a closed-loop client, which stops sending, would see). The same run timed from each
+    send, as memtier times, shows exactly that: the stall stays in its maximum."""
     run_loadgen(server, tmp_path, "--preload", "--keys", "2000")
     summary_path = tmp_path / "stall.json"
     loadgen = subprocess.Popen(
@@ -149,3 +159,9 @@ def test_a_server_stall_shows_up_in_open_loop_latency(server: Server, tmp_path: 
     # About 600 of the 4,000 requests fell due during the stall, so well over 1% waited for it.
     assert latency["max"] >= 250_000, latency
     assert latency["p99"] >= 100_000, latency
+    # From the send, only the one request per connection sent before the server came back waited
+    # out the stall; those queued behind it waited for room in the pipeline, which that clock
+    # doesn't count.
+    from_send = summary["latency_from_send_us"]
+    assert from_send["max"] >= 250_000, from_send
+    assert from_send["p99"] * 10 < latency["p99"], (from_send, latency)

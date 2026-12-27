@@ -1,0 +1,3558 @@
+{
+	"configuration":{
+		"server": "127.0.0.1"
+		,"port": 53591
+		,"uri": ""
+		,"unix socket": null
+		,"address family": "Unspecified"
+		,"protocol": "redis"
+		,"out_file": null
+		,"tls": "false"
+		,"cert": ""
+		,"key": ""
+		,"cacert": ""
+		,"tls_skip_verify": "false"
+		,"sni": null
+		,"client_stats": null
+		,"run_count": 1
+		,"progress_interval": 1
+		,"debug": 0
+		,"requests": 0
+		,"rate_limit": 0
+		,"clients": 4
+		,"threads": 8
+		,"test_time": 60
+		,"ratio": "1:19"
+		,"pipeline": 1
+		,"transaction": "false"
+		,"data_size": 64
+		,"data_offset": 0
+		,"random_data": "false"
+		,"data_size_range": "0:0"
+		,"data_size_list": ""
+		,"data_size_pattern": "R"
+		,"expiry_range": "0:0"
+		,"data_import": null
+		,"data_verify": "false"
+		,"verify_only": "false"
+		,"generate_keys": "false"
+		,"key_prefix": "key:"
+		,"key_minimum":           1
+		,"key_maximum":     1000000
+		,"key_pattern": "R:R"
+		,"key_stddev": 0.000000
+		,"key_median": 0.000000
+		,"key_zipf_exp": 0.000000
+		,"reconnect_interval": 0
+		,"retry_on_error": "false"
+		,"max_retries": -1
+		,"retry_backoff_ms": 0
+		,"retry_backoff_factor": 0.000000
+		,"retry_on": ""
+		,"max_retry_queue": 0
+		,"failed_keys_file": ""
+		,"connection_timeout": 0
+		,"request_timeout": 0
+		,"connection_stage_timeout": 30
+		,"thread_conn_start_min_jitter_micros": 0
+		,"thread_conn_start_max_jitter_micros": 0
+		,"multi_key_get": 0
+		,"authenticate": ""
+		,"select-db": 0
+		,"no-expiry": "false"
+		,"wait-ratio": "0:0"
+		,"num-slaves": "0:0"
+		,"wait-timeout": "0-0"
+		,"print-all-runs": "false"
+		,"read_preference": "primary"
+		,"read_preference_fallback": "error"
+		,"replica_clients": 0
+		,"replicas_per_shard": 0
+		,"read_servers": ""
+		,"prometheus-port": -1
+		,"prometheus-bind-addr": "127.0.0.1"
+		,"prometheus-run-labels": ""
+		,"prometheus-latency-buckets": "default"
+		}
+	,"run information":{
+		"Threads": 8
+		,"Connections per thread": 4
+		,"Seconds": 60
+		,"Runs completed": 1
+		,"Format version": 2
+		,"libevent runtime version": "2.1.12-stable"
+		,"libevent build version": "2.1.12-stable"
+		,"OpenSSL runtime version": "OpenSSL 3.0.13 30 Jan 2024"
+		,"OpenSSL build version": "OpenSSL 3.0.13 30 Jan 2024"
+		}
+	,"ALL STATS":{
+		"Runtime":{
+			"Start time": 1798326468306
+			,"Finish time": 1798326528309
+			,"Total duration": 60003
+			,"Time unit": "MILLISECONDS"
+			,"Interrupted": "false"
+			,"Unanswered requests": 0
+			}
+		,"CPU":{
+			"cpu_user_seconds": 78.470
+			,"cpu_sys_seconds": 158.158
+			,"cpu_total_seconds": 236.629
+			,"cpu_wall_seconds": 60.013
+			,"cpu_cores_used": 3.943
+			,"avg_cpu_utilization_pct": 49.284
+			,"peak_cpu_utilization_pct": 416.488
+			,"threads_counted": 8
+			,"Per Thread":{
+				"Thread 0":{
+					"user_seconds": 10.026
+					,"sys_seconds": 19.409
+					,"total_seconds": 29.435
+					,"wall_seconds": 60.001
+					,"cores_used": 0.491
+					}
+				,"Thread 1":{
+					"user_seconds": 9.703
+					,"sys_seconds": 19.620
+					,"total_seconds": 29.323
+					,"wall_seconds": 60.000
+					,"cores_used": 0.489
+					}
+				,"Thread 2":{
+					"user_seconds": 9.640
+					,"sys_seconds": 18.603
+					,"total_seconds": 28.243
+					,"wall_seconds": 60.001
+					,"cores_used": 0.471
+					}
+				,"Thread 3":{
+					"user_seconds": 9.956
+					,"sys_seconds": 19.928
+					,"total_seconds": 29.883
+					,"wall_seconds": 60.001
+					,"cores_used": 0.498
+					}
+				,"Thread 4":{
+					"user_seconds": 9.642
+					,"sys_seconds": 19.985
+					,"total_seconds": 29.627
+					,"wall_seconds": 60.013
+					,"cores_used": 0.494
+					}
+				,"Thread 5":{
+					"user_seconds": 9.792
+					,"sys_seconds": 20.058
+					,"total_seconds": 29.850
+					,"wall_seconds": 60.013
+					,"cores_used": 0.497
+					}
+				,"Thread 6":{
+					"user_seconds": 9.777
+					,"sys_seconds": 20.093
+					,"total_seconds": 29.869
+					,"wall_seconds": 60.013
+					,"cores_used": 0.498
+					}
+				,"Thread 7":{
+					"user_seconds": 9.929
+					,"sys_seconds": 20.455
+					,"total_seconds": 30.384
+					,"wall_seconds": 60.013
+					,"cores_used": 0.506
+					}
+				}
+			}
+		,"Sets":{
+			"Count": 279401
+			,"Ops/sec": 4656.49
+			,"Hits/sec": 0.00
+			,"Misses/sec": 0.00
+			,"Connection Errors/sec": 0.00
+			,"Connection Errors": 0
+			,"Latency": 0.332
+			,"Average Latency": 0.332
+			,"Accumulated Latency": 92878
+			,"Min Latency": 0.016
+			,"Max Latency": 1269.759
+			,"KB/sec": 481.06
+			,"KB/sec RX/TX": 481.06
+			,"KB/sec RX": 22.74
+			,"KB/sec TX": 458.32
+			,"Time-Serie":{
+				"0":{
+					"Bytes RX": 24565
+					,"Bytes TX": 495087
+					,"Count": 4913
+					,"Average Latency": 0.323
+					,"Accumulated Latency": 1588
+					,"Min Latency": 0.022
+					,"Max Latency": 1.050
+					,"p50.00": 0.319
+					,"p90.00": 0.503
+					,"p99.00": 0.847
+					,"p99.90": 0.895
+					}
+				,"1":{
+					"Bytes RX": 23765
+					,"Bytes TX": 479041
+					,"Count": 4753
+					,"Average Latency": 0.333
+					,"Accumulated Latency": 1583
+					,"Min Latency": 0.024
+					,"Max Latency": 1.285
+					,"p50.00": 0.303
+					,"p90.00": 0.495
+					,"p99.00": 0.719
+					,"p99.90": 0.719
+					}
+				,"2":{
+					"Bytes RX": 24875
+					,"Bytes TX": 501487
+					,"Count": 4975
+					,"Average Latency": 0.316
+					,"Accumulated Latency": 1571
+					,"Min Latency": 0.022
+					,"Max Latency": 1.042
+					,"p50.00": 0.287
+					,"p90.00": 0.551
+					,"p99.00": 0.671
+					,"p99.90": 0.847
+					}
+				,"3":{
+					"Bytes RX": 24755
+					,"Bytes TX": 499023
+					,"Count": 4951
+					,"Average Latency": 0.323
+					,"Accumulated Latency": 1600
+					,"Min Latency": 0.021
+					,"Max Latency": 1.053
+					,"p50.00": 0.319
+					,"p90.00": 0.575
+					,"p99.00": 0.719
+					,"p99.90": 0.783
+					}
+				,"4":{
+					"Bytes RX": 22930
+					,"Bytes TX": 462219
+					,"Count": 4586
+					,"Average Latency": 0.352
+					,"Accumulated Latency": 1615
+					,"Min Latency": 0.020
+					,"Max Latency": 1.181
+					,"p50.00": 0.343
+					,"p90.00": 0.591
+					,"p99.00": 0.823
+					,"p99.90": 0.879
+					}
+				,"5":{
+					"Bytes RX": 24065
+					,"Bytes TX": 485069
+					,"Count": 4813
+					,"Average Latency": 0.328
+					,"Accumulated Latency": 1577
+					,"Min Latency": 0.020
+					,"Max Latency": 1.202
+					,"p50.00": 0.351
+					,"p90.00": 0.575
+					,"p99.00": 0.895
+					,"p99.90": 0.911
+					}
+				,"6":{
+					"Bytes RX": 24725
+					,"Bytes TX": 498374
+					,"Count": 4945
+					,"Average Latency": 0.322
+					,"Accumulated Latency": 1591
+					,"Min Latency": 0.018
+					,"Max Latency": 1.840
+					,"p50.00": 0.311
+					,"p90.00": 0.575
+					,"p99.00": 0.743
+					,"p99.90": 0.943
+					}
+				,"7":{
+					"Bytes RX": 24915
+					,"Bytes TX": 502193
+					,"Count": 4983
+					,"Average Latency": 0.319
+					,"Accumulated Latency": 1589
+					,"Min Latency": 0.020
+					,"Max Latency": 1.154
+					,"p50.00": 0.295
+					,"p90.00": 0.511
+					,"p99.00": 0.727
+					,"p99.90": 0.807
+					}
+				,"8":{
+					"Bytes RX": 24755
+					,"Bytes TX": 498998
+					,"Count": 4951
+					,"Average Latency": 0.324
+					,"Accumulated Latency": 1602
+					,"Min Latency": 0.026
+					,"Max Latency": 2.458
+					,"p50.00": 0.303
+					,"p90.00": 0.511
+					,"p99.00": 0.703
+					,"p99.90": 0.735
+					}
+				,"9":{
+					"Bytes RX": 24520
+					,"Bytes TX": 494201
+					,"Count": 4904
+					,"Average Latency": 0.327
+					,"Accumulated Latency": 1601
+					,"Min Latency": 0.022
+					,"Max Latency": 1.138
+					,"p50.00": 0.327
+					,"p90.00": 0.519
+					,"p99.00": 0.815
+					,"p99.90": 1.007
+					}
+				,"10":{
+					"Bytes RX": 23085
+					,"Bytes TX": 465337
+					,"Count": 4617
+					,"Average Latency": 0.344
+					,"Accumulated Latency": 1588
+					,"Min Latency": 0.030
+					,"Max Latency": 12.044
+					,"p50.00": 0.303
+					,"p90.00": 0.519
+					,"p99.00": 0.695
+					,"p99.90": 0.751
+					}
+				,"11":{
+					"Bytes RX": 22875
+					,"Bytes TX": 461143
+					,"Count": 4575
+					,"Average Latency": 0.346
+					,"Accumulated Latency": 1583
+					,"Min Latency": 0.027
+					,"Max Latency": 1.072
+					,"p50.00": 0.335
+					,"p90.00": 0.551
+					,"p99.00": 0.759
+					,"p99.90": 0.999
+					}
+				,"12":{
+					"Bytes RX": 24880
+					,"Bytes TX": 501564
+					,"Count": 4976
+					,"Average Latency": 0.321
+					,"Accumulated Latency": 1599
+					,"Min Latency": 0.021
+					,"Max Latency": 1.240
+					,"p50.00": 0.319
+					,"p90.00": 0.559
+					,"p99.00": 0.839
+					,"p99.90": 0.983
+					}
+				,"13":{
+					"Bytes RX": 24660
+					,"Bytes TX": 497092
+					,"Count": 4932
+					,"Average Latency": 0.323
+					,"Accumulated Latency": 1591
+					,"Min Latency": 0.021
+					,"Max Latency": 2.392
+					,"p50.00": 0.327
+					,"p90.00": 0.495
+					,"p99.00": 0.799
+					,"p99.90": 1.375
+					}
+				,"14":{
+					"Bytes RX": 24735
+					,"Bytes TX": 498617
+					,"Count": 4947
+					,"Average Latency": 0.325
+					,"Accumulated Latency": 1605
+					,"Min Latency": 0.028
+					,"Max Latency": 1.076
+					,"p50.00": 0.319
+					,"p90.00": 0.551
+					,"p99.00": 0.743
+					,"p99.90": 0.847
+					}
+				,"15":{
+					"Bytes RX": 24625
+					,"Bytes TX": 496366
+					,"Count": 4925
+					,"Average Latency": 0.327
+					,"Accumulated Latency": 1611
+					,"Min Latency": 0.021
+					,"Max Latency": 2.330
+					,"p50.00": 0.327
+					,"p90.00": 0.551
+					,"p99.00": 0.671
+					,"p99.90": 0.855
+					}
+				,"16":{
+					"Bytes RX": 24885
+					,"Bytes TX": 501637
+					,"Count": 4977
+					,"Average Latency": 0.319
+					,"Accumulated Latency": 1586
+					,"Min Latency": 0.024
+					,"Max Latency": 1.086
+					,"p50.00": 0.335
+					,"p90.00": 0.559
+					,"p99.00": 0.631
+					,"p99.90": 0.767
+					}
+				,"17":{
+					"Bytes RX": 23340
+					,"Bytes TX": 470502
+					,"Count": 4668
+					,"Average Latency": 0.347
+					,"Accumulated Latency": 1621
+					,"Min Latency": 0.021
+					,"Max Latency": 2.766
+					,"p50.00": 0.343
+					,"p90.00": 0.631
+					,"p99.00": 0.999
+					,"p99.90": 1.231
+					}
+				,"18":{
+					"Bytes RX": 23670
+					,"Bytes TX": 477107
+					,"Count": 4734
+					,"Average Latency": 0.340
+					,"Accumulated Latency": 1610
+					,"Min Latency": 0.019
+					,"Max Latency": 1.132
+					,"p50.00": 0.359
+					,"p90.00": 0.615
+					,"p99.00": 0.855
+					,"p99.90": 0.911
+					}
+				,"19":{
+					"Bytes RX": 24830
+					,"Bytes TX": 500476
+					,"Count": 4966
+					,"Average Latency": 0.319
+					,"Accumulated Latency": 1582
+					,"Min Latency": 0.022
+					,"Max Latency": 1.133
+					,"p50.00": 0.287
+					,"p90.00": 0.463
+					,"p99.00": 0.639
+					,"p99.90": 0.887
+					}
+				,"20":{
+					"Bytes RX": 700
+					,"Bytes TX": 14128
+					,"Count": 140
+					,"Average Latency": 0.343
+					,"Accumulated Latency": 48
+					,"Min Latency": 0.069
+					,"Max Latency": 0.838
+					,"p50.00": 0.223
+					,"p90.00": 0.399
+					,"p99.00": 0.399
+					,"p99.90": 0.399
+					}
+				,"21":{
+					"Bytes RX": 17445
+					,"Bytes TX": 351645
+					,"Count": 3489
+					,"Average Latency": 0.324
+					,"Accumulated Latency": 1131
+					,"Min Latency": 0.022
+					,"Max Latency": 0.994
+					,"p50.00": 0.327
+					,"p90.00": 0.535
+					,"p99.00": 0.775
+					,"p99.90": 0.783
+					}
+				,"22":{
+					"Bytes RX": 24400
+					,"Bytes TX": 491843
+					,"Count": 4880
+					,"Average Latency": 0.327
+					,"Accumulated Latency": 1593
+					,"Min Latency": 0.022
+					,"Max Latency": 1.170
+					,"p50.00": 0.359
+					,"p90.00": 0.583
+					,"p99.00": 0.791
+					,"p99.90": 1.175
+					}
+				,"23":{
+					"Bytes RX": 24860
+					,"Bytes TX": 501064
+					,"Count": 4972
+					,"Average Latency": 0.323
+					,"Accumulated Latency": 1607
+					,"Min Latency": 0.022
+					,"Max Latency": 1.156
+					,"p50.00": 0.319
+					,"p90.00": 0.567
+					,"p99.00": 0.703
+					,"p99.90": 0.815
+					}
+				,"24":{
+					"Bytes RX": 24775
+					,"Bytes TX": 499425
+					,"Count": 4955
+					,"Average Latency": 0.320
+					,"Accumulated Latency": 1586
+					,"Min Latency": 0.020
+					,"Max Latency": 1.162
+					,"p50.00": 0.311
+					,"p90.00": 0.495
+					,"p99.00": 0.639
+					,"p99.90": 0.703
+					}
+				,"25":{
+					"Bytes RX": 23690
+					,"Bytes TX": 477500
+					,"Count": 4738
+					,"Average Latency": 0.342
+					,"Accumulated Latency": 1618
+					,"Min Latency": 0.022
+					,"Max Latency": 1.803
+					,"p50.00": 0.351
+					,"p90.00": 0.535
+					,"p99.00": 0.735
+					,"p99.90": 0.775
+					}
+				,"26":{
+					"Bytes RX": 23285
+					,"Bytes TX": 469382
+					,"Count": 4657
+					,"Average Latency": 0.343
+					,"Accumulated Latency": 1595
+					,"Min Latency": 0.026
+					,"Max Latency": 1.253
+					,"p50.00": 0.351
+					,"p90.00": 0.551
+					,"p99.00": 0.719
+					,"p99.90": 0.735
+					}
+				,"27":{
+					"Bytes RX": 24870
+					,"Bytes TX": 501398
+					,"Count": 4974
+					,"Average Latency": 0.322
+					,"Accumulated Latency": 1599
+					,"Min Latency": 0.028
+					,"Max Latency": 1.127
+					,"p50.00": 0.303
+					,"p90.00": 0.535
+					,"p99.00": 0.695
+					,"p99.90": 0.759
+					}
+				,"28":{
+					"Bytes RX": 24830
+					,"Bytes TX": 500551
+					,"Count": 4966
+					,"Average Latency": 0.322
+					,"Accumulated Latency": 1596
+					,"Min Latency": 0.026
+					,"Max Latency": 1.147
+					,"p50.00": 0.343
+					,"p90.00": 0.543
+					,"p99.00": 0.695
+					,"p99.90": 0.831
+					}
+				,"29":{
+					"Bytes RX": 24955
+					,"Bytes TX": 503040
+					,"Count": 4991
+					,"Average Latency": 0.322
+					,"Accumulated Latency": 1605
+					,"Min Latency": 0.023
+					,"Max Latency": 2.397
+					,"p50.00": 0.311
+					,"p90.00": 0.511
+					,"p99.00": 0.695
+					,"p99.90": 0.815
+					}
+				,"30":{
+					"Bytes RX": 24570
+					,"Bytes TX": 495285
+					,"Count": 4914
+					,"Average Latency": 0.325
+					,"Accumulated Latency": 1597
+					,"Min Latency": 0.021
+					,"Max Latency": 1.224
+					,"p50.00": 0.327
+					,"p90.00": 0.543
+					,"p99.00": 0.679
+					,"p99.90": 0.719
+					}
+				,"31":{
+					"Bytes RX": 24765
+					,"Bytes TX": 499167
+					,"Count": 4953
+					,"Average Latency": 0.323
+					,"Accumulated Latency": 1600
+					,"Min Latency": 0.027
+					,"Max Latency": 0.973
+					,"p50.00": 0.303
+					,"p90.00": 0.519
+					,"p99.00": 0.623
+					,"p99.90": 0.903
+					}
+				,"32":{
+					"Bytes RX": 22775
+					,"Bytes TX": 459112
+					,"Count": 4555
+					,"Average Latency": 0.348
+					,"Accumulated Latency": 1584
+					,"Min Latency": 0.024
+					,"Max Latency": 1.147
+					,"p50.00": 0.351
+					,"p90.00": 0.519
+					,"p99.00": 0.759
+					,"p99.90": 0.903
+					}
+				,"33":{
+					"Bytes RX": 24295
+					,"Bytes TX": 489844
+					,"Count": 4859
+					,"Average Latency": 0.327
+					,"Accumulated Latency": 1586
+					,"Min Latency": 0.031
+					,"Max Latency": 1.177
+					,"p50.00": 0.319
+					,"p90.00": 0.495
+					,"p99.00": 0.703
+					,"p99.90": 0.943
+					}
+				,"34":{
+					"Bytes RX": 24235
+					,"Bytes TX": 488577
+					,"Count": 4847
+					,"Average Latency": 0.327
+					,"Accumulated Latency": 1582
+					,"Min Latency": 0.023
+					,"Max Latency": 0.999
+					,"p50.00": 0.335
+					,"p90.00": 0.567
+					,"p99.00": 0.703
+					,"p99.90": 0.847
+					}
+				,"35":{
+					"Bytes RX": 24570
+					,"Bytes TX": 495238
+					,"Count": 4914
+					,"Average Latency": 0.322
+					,"Accumulated Latency": 1584
+					,"Min Latency": 0.029
+					,"Max Latency": 1.265
+					,"p50.00": 0.319
+					,"p90.00": 0.471
+					,"p99.00": 0.735
+					,"p99.90": 0.959
+					}
+				,"36":{
+					"Bytes RX": 24665
+					,"Bytes TX": 497242
+					,"Count": 4933
+					,"Average Latency": 0.325
+					,"Accumulated Latency": 1605
+					,"Min Latency": 0.023
+					,"Max Latency": 1.077
+					,"p50.00": 0.303
+					,"p90.00": 0.559
+					,"p99.00": 0.807
+					,"p99.90": 1.079
+					}
+				,"37":{
+					"Bytes RX": 24715
+					,"Bytes TX": 498084
+					,"Count": 4943
+					,"Average Latency": 0.323
+					,"Accumulated Latency": 1598
+					,"Min Latency": 0.024
+					,"Max Latency": 1.180
+					,"p50.00": 0.319
+					,"p90.00": 0.543
+					,"p99.00": 0.655
+					,"p99.90": 0.767
+					}
+				,"38":{
+					"Bytes RX": 23545
+					,"Bytes TX": 474629
+					,"Count": 4709
+					,"Average Latency": 0.339
+					,"Accumulated Latency": 1595
+					,"Min Latency": 0.021
+					,"Max Latency": 1.229
+					,"p50.00": 0.319
+					,"p90.00": 0.607
+					,"p99.00": 0.703
+					,"p99.90": 0.759
+					}
+				,"39":{
+					"Bytes RX": 23140
+					,"Bytes TX": 466444
+					,"Count": 4628
+					,"Average Latency": 0.346
+					,"Accumulated Latency": 1599
+					,"Min Latency": 0.022
+					,"Max Latency": 1.409
+					,"p50.00": 0.335
+					,"p90.00": 0.567
+					,"p99.00": 0.855
+					,"p99.90": 1.215
+					}
+				,"40":{
+					"Bytes RX": 24595
+					,"Bytes TX": 495763
+					,"Count": 4919
+					,"Average Latency": 0.325
+					,"Accumulated Latency": 1597
+					,"Min Latency": 0.023
+					,"Max Latency": 1.147
+					,"p50.00": 0.311
+					,"p90.00": 0.535
+					,"p99.00": 0.647
+					,"p99.90": 0.759
+					}
+				,"41":{
+					"Bytes RX": 24705
+					,"Bytes TX": 497994
+					,"Count": 4941
+					,"Average Latency": 0.323
+					,"Accumulated Latency": 1596
+					,"Min Latency": 0.021
+					,"Max Latency": 1.432
+					,"p50.00": 0.319
+					,"p90.00": 0.527
+					,"p99.00": 0.671
+					,"p99.90": 0.743
+					}
+				,"42":{
+					"Bytes RX": 24980
+					,"Bytes TX": 503542
+					,"Count": 4996
+					,"Average Latency": 0.318
+					,"Accumulated Latency": 1587
+					,"Min Latency": 0.019
+					,"Max Latency": 0.961
+					,"p50.00": 0.295
+					,"p90.00": 0.519
+					,"p99.00": 0.647
+					,"p99.90": 0.903
+					}
+				,"43":{
+					"Bytes RX": 24410
+					,"Bytes TX": 492109
+					,"Count": 4882
+					,"Average Latency": 0.321
+					,"Accumulated Latency": 1564
+					,"Min Latency": 0.021
+					,"Max Latency": 1.280
+					,"p50.00": 0.327
+					,"p90.00": 0.511
+					,"p99.00": 0.767
+					,"p99.90": 0.895
+					}
+				,"44":{
+					"Bytes RX": 24870
+					,"Bytes TX": 501406
+					,"Count": 4974
+					,"Average Latency": 0.323
+					,"Accumulated Latency": 1607
+					,"Min Latency": 0.022
+					,"Max Latency": 1.215
+					,"p50.00": 0.263
+					,"p90.00": 0.479
+					,"p99.00": 0.671
+					,"p99.90": 0.783
+					}
+				,"45":{
+					"Bytes RX": 22890
+					,"Bytes TX": 461394
+					,"Count": 4578
+					,"Average Latency": 0.347
+					,"Accumulated Latency": 1589
+					,"Min Latency": 0.025
+					,"Max Latency": 1.118
+					,"p50.00": 0.311
+					,"p90.00": 0.551
+					,"p99.00": 0.871
+					,"p99.90": 1.007
+					}
+				,"46":{
+					"Bytes RX": 24280
+					,"Bytes TX": 489400
+					,"Count": 4856
+					,"Average Latency": 0.330
+					,"Accumulated Latency": 1600
+					,"Min Latency": 0.028
+					,"Max Latency": 1.167
+					,"p50.00": 0.319
+					,"p90.00": 0.575
+					,"p99.00": 0.831
+					,"p99.90": 1.007
+					}
+				,"47":{
+					"Bytes RX": 24515
+					,"Bytes TX": 494174
+					,"Count": 4903
+					,"Average Latency": 0.325
+					,"Accumulated Latency": 1591
+					,"Min Latency": 0.021
+					,"Max Latency": 1.184
+					,"p50.00": 0.303
+					,"p90.00": 0.519
+					,"p99.00": 0.679
+					,"p99.90": 0.863
+					}
+				,"48":{
+					"Bytes RX": 25015
+					,"Bytes TX": 504282
+					,"Count": 5003
+					,"Average Latency": 0.317
+					,"Accumulated Latency": 1584
+					,"Min Latency": 0.023
+					,"Max Latency": 0.981
+					,"p50.00": 0.311
+					,"p90.00": 0.543
+					,"p99.00": 0.767
+					,"p99.90": 0.975
+					}
+				,"49":{
+					"Bytes RX": 24900
+					,"Bytes TX": 501873
+					,"Count": 4980
+					,"Average Latency": 0.319
+					,"Accumulated Latency": 1588
+					,"Min Latency": 0.025
+					,"Max Latency": 1.187
+					,"p50.00": 0.303
+					,"p90.00": 0.511
+					,"p99.00": 0.751
+					,"p99.90": 0.759
+					}
+				,"50":{
+					"Bytes RX": 24745
+					,"Bytes TX": 498829
+					,"Count": 4949
+					,"Average Latency": 0.320
+					,"Accumulated Latency": 1581
+					,"Min Latency": 0.020
+					,"Max Latency": 1.039
+					,"p50.00": 0.303
+					,"p90.00": 0.527
+					,"p99.00": 0.615
+					,"p99.90": 0.671
+					}
+				,"51":{
+					"Bytes RX": 23310
+					,"Bytes TX": 469809
+					,"Count": 4662
+					,"Average Latency": 0.339
+					,"Accumulated Latency": 1578
+					,"Min Latency": 0.023
+					,"Max Latency": 1.436
+					,"p50.00": 0.327
+					,"p90.00": 0.567
+					,"p99.00": 0.759
+					,"p99.90": 0.807
+					}
+				,"52":{
+					"Bytes RX": 23420
+					,"Bytes TX": 472141
+					,"Count": 4684
+					,"Average Latency": 0.342
+					,"Accumulated Latency": 1600
+					,"Min Latency": 0.027
+					,"Max Latency": 1.166
+					,"p50.00": 0.335
+					,"p90.00": 0.559
+					,"p99.00": 0.767
+					,"p99.90": 0.911
+					}
+				,"53":{
+					"Bytes RX": 18620
+					,"Bytes TX": 375391
+					,"Count": 3724
+					,"Average Latency": 0.339
+					,"Accumulated Latency": 1262
+					,"Min Latency": 0.026
+					,"Max Latency": 1.071
+					,"p50.00": 0.311
+					,"p90.00": 0.591
+					,"p99.00": 0.751
+					,"p99.90": 0.759
+					}
+				,"55":{
+					"Bytes RX": 23405
+					,"Bytes TX": 471884
+					,"Count": 4681
+					,"Average Latency": 0.586
+					,"Accumulated Latency": 2743
+					,"Min Latency": 0.022
+					,"Max Latency": 1264.286
+					,"p50.00": 0.335
+					,"p90.00": 0.527
+					,"p99.00": 0.655
+					,"p99.90": 0.671
+					}
+				,"56":{
+					"Bytes RX": 24290
+					,"Bytes TX": 489575
+					,"Count": 4858
+					,"Average Latency": 0.328
+					,"Accumulated Latency": 1593
+					,"Min Latency": 0.022
+					,"Max Latency": 1.457
+					,"p50.00": 0.303
+					,"p90.00": 0.559
+					,"p99.00": 0.727
+					,"p99.90": 0.743
+					}
+				,"57":{
+					"Bytes RX": 24740
+					,"Bytes TX": 498664
+					,"Count": 4948
+					,"Average Latency": 0.322
+					,"Accumulated Latency": 1595
+					,"Min Latency": 0.021
+					,"Max Latency": 1.133
+					,"p50.00": 0.295
+					,"p90.00": 0.591
+					,"p99.00": 0.783
+					,"p99.90": 0.823
+					}
+				,"58":{
+					"Bytes RX": 24795
+					,"Bytes TX": 499789
+					,"Count": 4959
+					,"Average Latency": 0.321
+					,"Accumulated Latency": 1592
+					,"Min Latency": 0.026
+					,"Max Latency": 1.206
+					,"p50.00": 0.319
+					,"p90.00": 0.543
+					,"p99.00": 0.735
+					,"p99.90": 0.783
+					}
+				,"59":{
+					"Bytes RX": 23970
+					,"Bytes TX": 483149
+					,"Count": 4794
+					,"Average Latency": 0.333
+					,"Accumulated Latency": 1596
+					,"Min Latency": 0.021
+					,"Max Latency": 1.088
+					,"p50.00": 0.327
+					,"p90.00": 0.575
+					,"p99.00": 0.823
+					,"p99.90": 0.871
+					}
+				,"60":{
+					"Bytes RX": 10
+					,"Bytes TX": 202
+					,"Count": 2
+					,"Average Latency": 0.656
+					,"Accumulated Latency": 1
+					,"Min Latency": 0.595
+					,"Max Latency": 0.717
+					,"p50.00": 0.001
+					,"p90.00": 0.001
+					,"p99.00": 0.001
+					,"p99.90": 0.001
+					}
+				}
+			,"Percentile Latencies":{
+				"p50.00": 0.311
+				,"p90.00": 0.535
+				,"p99.00": 0.767
+				,"p99.90": 0.983
+				,"Histogram log format":{
+					"Compressed Histogram": "HISTFAAAAWd4nJNpmSzMwMDoxwABTFCaC0QoH3ZjsP8AEWAu62LZxbGIexPXPb47wpektskvU9mjvkNzgc4xgyaTcxYzrCc4nHO+4HrD+4P3P/91ISfC1oWtiJoU9S2qIeZR1LPotthP0R9i7kQti9oX8S9sXWhHyJGgTwFv/A/49Xjf8nzndsFtjuMExw67f5avLB8Z95hMMpyl36B7TfuAxhS1BypXlDbI/5Btkb0n9U1ij/gmsTkiT4TuCD4ReMf/hfcGzz2eZ9wbuM5wTuO8w3GP/QTbOrYnbItY17DOYFnCMoPlCfMu5mXM75iOMW1h6mGawPSH8Q3jGcYtjCsYKypyWhjLorwCnLz01PSMLJRUVKREBOQEpPj4RPg42NjYOPg4gBQLFwsTGwsjByMTCxCxMTIxMXEzMTIxMzExsjADGdxMQDaIAWIKgtlgwM/EyiTOIs/EygYUUWZyZPrLxGQMZOzkZQIANqZuOw=="
+					}
+				}
+			}
+		,"Gets":{
+			"Count": 5308298
+			,"Ops/sec": 88467.87
+			,"Hits/sec": 88467.87
+			,"Misses/sec": 0.00
+			,"Connection Errors/sec": 0.00
+			,"Connection Errors": 0
+			,"Latency": 0.340
+			,"Average Latency": 0.340
+			,"Accumulated Latency": 1808909
+			,"Min Latency": 0.008
+			,"Max Latency": 1269.759
+			,"KB/sec": 8707.59
+			,"KB/sec RX/TX": 8707.59
+			,"KB/sec RX": 6134.00
+			,"KB/sec TX": 2573.58
+			,"Time-Serie":{
+				"0":{
+					"Bytes RX": 6608325
+					,"Bytes TX": 2772549
+					,"Count": 93075
+					,"Average Latency": 0.323
+					,"Accumulated Latency": 30082
+					,"Min Latency": 0.018
+					,"Max Latency": 1.305
+					,"p50.00": 0.311
+					,"p90.00": 0.535
+					,"p99.00": 0.751
+					,"p99.90": 0.943
+					}
+				,"1":{
+					"Bytes RX": 6411868
+					,"Bytes TX": 2690252
+					,"Count": 90308
+					,"Average Latency": 0.333
+					,"Accumulated Latency": 30106
+					,"Min Latency": 0.018
+					,"Max Latency": 1.348
+					,"p50.00": 0.319
+					,"p90.00": 0.559
+					,"p99.00": 0.799
+					,"p99.90": 0.983
+					}
+				,"2":{
+					"Bytes RX": 6711559
+					,"Bytes TX": 2816065
+					,"Count": 94529
+					,"Average Latency": 0.319
+					,"Accumulated Latency": 30108
+					,"Min Latency": 0.016
+					,"Max Latency": 1.142
+					,"p50.00": 0.311
+					,"p90.00": 0.535
+					,"p99.00": 0.719
+					,"p99.90": 0.871
+					}
+				,"3":{
+					"Bytes RX": 6675136
+					,"Bytes TX": 2800026
+					,"Count": 94016
+					,"Average Latency": 0.320
+					,"Accumulated Latency": 30076
+					,"Min Latency": 0.019
+					,"Max Latency": 1.244
+					,"p50.00": 0.311
+					,"p90.00": 0.527
+					,"p99.00": 0.775
+					,"p99.90": 0.983
+					}
+				,"4":{
+					"Bytes RX": 6183745
+					,"Bytes TX": 2594393
+					,"Count": 87095
+					,"Average Latency": 0.345
+					,"Accumulated Latency": 30074
+					,"Min Latency": 0.019
+					,"Max Latency": 1.732
+					,"p50.00": 0.327
+					,"p90.00": 0.567
+					,"p99.00": 0.783
+					,"p99.90": 1.015
+					}
+				,"5":{
+					"Bytes RX": 6496642
+					,"Bytes TX": 2725966
+					,"Count": 91502
+					,"Average Latency": 0.329
+					,"Accumulated Latency": 30104
+					,"Min Latency": 0.018
+					,"Max Latency": 1.326
+					,"p50.00": 0.319
+					,"p90.00": 0.543
+					,"p99.00": 0.759
+					,"p99.90": 0.919
+					}
+				,"6":{
+					"Bytes RX": 6670592
+					,"Bytes TX": 2798981
+					,"Count": 93952
+					,"Average Latency": 0.320
+					,"Accumulated Latency": 30085
+					,"Min Latency": 0.016
+					,"Max Latency": 2.546
+					,"p50.00": 0.311
+					,"p90.00": 0.527
+					,"p99.00": 0.767
+					,"p99.90": 0.911
+					}
+				,"7":{
+					"Bytes RX": 6720434
+					,"Bytes TX": 2819772
+					,"Count": 94654
+					,"Average Latency": 0.318
+					,"Accumulated Latency": 30090
+					,"Min Latency": 0.017
+					,"Max Latency": 1.371
+					,"p50.00": 0.303
+					,"p90.00": 0.535
+					,"p99.00": 0.751
+					,"p99.90": 0.911
+					}
+				,"8":{
+					"Bytes RX": 6679325
+					,"Bytes TX": 2802117
+					,"Count": 94075
+					,"Average Latency": 0.320
+					,"Accumulated Latency": 30073
+					,"Min Latency": 0.017
+					,"Max Latency": 3.086
+					,"p50.00": 0.311
+					,"p90.00": 0.527
+					,"p99.00": 0.751
+					,"p99.90": 1.007
+					}
+				,"9":{
+					"Bytes RX": 6617981
+					,"Bytes TX": 2776619
+					,"Count": 93211
+					,"Average Latency": 0.323
+					,"Accumulated Latency": 30077
+					,"Min Latency": 0.016
+					,"Max Latency": 5.060
+					,"p50.00": 0.311
+					,"p90.00": 0.543
+					,"p99.00": 0.735
+					,"p99.90": 0.887
+					}
+				,"10":{
+					"Bytes RX": 6226345
+					,"Bytes TX": 2612409
+					,"Count": 87695
+					,"Average Latency": 0.343
+					,"Accumulated Latency": 30109
+					,"Min Latency": 0.018
+					,"Max Latency": 14.162
+					,"p50.00": 0.311
+					,"p90.00": 0.559
+					,"p99.00": 0.983
+					,"p99.90": 3.103
+					}
+				,"11":{
+					"Bytes RX": 6175012
+					,"Bytes TX": 2590822
+					,"Count": 86972
+					,"Average Latency": 0.346
+					,"Accumulated Latency": 30107
+					,"Min Latency": 0.017
+					,"Max Latency": 1.445
+					,"p50.00": 0.335
+					,"p90.00": 0.559
+					,"p99.00": 0.799
+					,"p99.90": 1.039
+					}
+				,"12":{
+					"Bytes RX": 6708577
+					,"Bytes TX": 2814588
+					,"Count": 94487
+					,"Average Latency": 0.318
+					,"Accumulated Latency": 30077
+					,"Min Latency": 0.016
+					,"Max Latency": 1.202
+					,"p50.00": 0.311
+					,"p90.00": 0.527
+					,"p99.00": 0.751
+					,"p99.90": 0.935
+					}
+				,"13":{
+					"Bytes RX": 6658380
+					,"Bytes TX": 2793333
+					,"Count": 93780
+					,"Average Latency": 0.321
+					,"Accumulated Latency": 30087
+					,"Min Latency": 0.016
+					,"Max Latency": 2.583
+					,"p50.00": 0.311
+					,"p90.00": 0.535
+					,"p99.00": 0.751
+					,"p99.90": 0.903
+					}
+				,"14":{
+					"Bytes RX": 6667681
+					,"Bytes TX": 2797573
+					,"Count": 93911
+					,"Average Latency": 0.320
+					,"Accumulated Latency": 30072
+					,"Min Latency": 0.017
+					,"Max Latency": 1.297
+					,"p50.00": 0.311
+					,"p90.00": 0.543
+					,"p99.00": 0.775
+					,"p99.90": 0.927
+					}
+				,"15":{
+					"Bytes RX": 6652061
+					,"Bytes TX": 2791020
+					,"Count": 93691
+					,"Average Latency": 0.321
+					,"Accumulated Latency": 30070
+					,"Min Latency": 0.016
+					,"Max Latency": 2.954
+					,"p50.00": 0.311
+					,"p90.00": 0.535
+					,"p99.00": 0.767
+					,"p99.90": 0.943
+					}
+				,"16":{
+					"Bytes RX": 6710210
+					,"Bytes TX": 2814724
+					,"Count": 94510
+					,"Average Latency": 0.318
+					,"Accumulated Latency": 30090
+					,"Min Latency": 0.018
+					,"Max Latency": 1.220
+					,"p50.00": 0.311
+					,"p90.00": 0.535
+					,"p99.00": 0.727
+					,"p99.90": 0.911
+					}
+				,"17":{
+					"Bytes RX": 6294576
+					,"Bytes TX": 2640990
+					,"Count": 88656
+					,"Average Latency": 0.339
+					,"Accumulated Latency": 30069
+					,"Min Latency": 0.018
+					,"Max Latency": 2.639
+					,"p50.00": 0.335
+					,"p90.00": 0.575
+					,"p99.00": 0.799
+					,"p99.90": 0.999
+					}
+				,"18":{
+					"Bytes RX": 6385811
+					,"Bytes TX": 2679146
+					,"Count": 89941
+					,"Average Latency": 0.334
+					,"Accumulated Latency": 30076
+					,"Min Latency": 0.017
+					,"Max Latency": 1.322
+					,"p50.00": 0.327
+					,"p90.00": 0.551
+					,"p99.00": 0.775
+					,"p99.90": 0.919
+					}
+				,"19":{
+					"Bytes RX": 6702613
+					,"Bytes TX": 2811765
+					,"Count": 94403
+					,"Average Latency": 0.319
+					,"Accumulated Latency": 30094
+					,"Min Latency": 0.017
+					,"Max Latency": 2.584
+					,"p50.00": 0.303
+					,"p90.00": 0.535
+					,"p99.00": 0.759
+					,"p99.90": 0.903
+					}
+				,"20":{
+					"Bytes RX": 186872
+					,"Bytes TX": 78424
+					,"Count": 2632
+					,"Average Latency": 0.323
+					,"Accumulated Latency": 849
+					,"Min Latency": 0.029
+					,"Max Latency": 1.093
+					,"p50.00": 0.359
+					,"p90.00": 0.575
+					,"p99.00": 0.775
+					,"p99.90": 0.839
+					}
+				,"21":{
+					"Bytes RX": 4700910
+					,"Bytes TX": 1972298
+					,"Count": 66210
+					,"Average Latency": 0.932
+					,"Accumulated Latency": 61733
+					,"Min Latency": 0.018
+					,"Max Latency": 1263.846
+					,"p50.00": 0.311
+					,"p90.00": 0.527
+					,"p99.00": 0.759
+					,"p99.90": 0.871
+					}
+				,"22":{
+					"Bytes RX": 6586741
+					,"Bytes TX": 2763648
+					,"Count": 92771
+					,"Average Latency": 0.324
+					,"Accumulated Latency": 30084
+					,"Min Latency": 0.017
+					,"Max Latency": 1.827
+					,"p50.00": 0.311
+					,"p90.00": 0.543
+					,"p99.00": 0.791
+					,"p99.90": 0.999
+					}
+				,"23":{
+					"Bytes RX": 6710423
+					,"Bytes TX": 2815792
+					,"Count": 94513
+					,"Average Latency": 0.318
+					,"Accumulated Latency": 30070
+					,"Min Latency": 0.016
+					,"Max Latency": 2.891
+					,"p50.00": 0.311
+					,"p90.00": 0.543
+					,"p99.00": 0.751
+					,"p99.90": 0.983
+					}
+				,"24":{
+					"Bytes RX": 6683940
+					,"Bytes TX": 2804366
+					,"Count": 94140
+					,"Average Latency": 0.320
+					,"Accumulated Latency": 30096
+					,"Min Latency": 0.018
+					,"Max Latency": 1.183
+					,"p50.00": 0.319
+					,"p90.00": 0.535
+					,"p99.00": 0.711
+					,"p99.90": 0.879
+					}
+				,"25":{
+					"Bytes RX": 6390639
+					,"Bytes TX": 2681153
+					,"Count": 90009
+					,"Average Latency": 0.334
+					,"Accumulated Latency": 30068
+					,"Min Latency": 0.016
+					,"Max Latency": 1.868
+					,"p50.00": 0.327
+					,"p90.00": 0.559
+					,"p99.00": 0.799
+					,"p99.90": 0.999
+					}
+				,"26":{
+					"Bytes RX": 6281725
+					,"Bytes TX": 2635753
+					,"Count": 88475
+					,"Average Latency": 0.340
+					,"Accumulated Latency": 30091
+					,"Min Latency": 0.018
+					,"Max Latency": 1.555
+					,"p50.00": 0.327
+					,"p90.00": 0.567
+					,"p99.00": 0.823
+					,"p99.90": 1.103
+					}
+				,"27":{
+					"Bytes RX": 6712127
+					,"Bytes TX": 2815961
+					,"Count": 94537
+					,"Average Latency": 0.318
+					,"Accumulated Latency": 30076
+					,"Min Latency": 0.018
+					,"Max Latency": 1.345
+					,"p50.00": 0.311
+					,"p90.00": 0.535
+					,"p99.00": 0.743
+					,"p99.90": 0.887
+					}
+				,"28":{
+					"Bytes RX": 6697856
+					,"Bytes TX": 2810308
+					,"Count": 94336
+					,"Average Latency": 0.319
+					,"Accumulated Latency": 30079
+					,"Min Latency": 0.018
+					,"Max Latency": 1.195
+					,"p50.00": 0.303
+					,"p90.00": 0.543
+					,"p99.00": 0.759
+					,"p99.90": 0.879
+					}
+				,"29":{
+					"Bytes RX": 6730587
+					,"Bytes TX": 2823823
+					,"Count": 94797
+					,"Average Latency": 0.317
+					,"Accumulated Latency": 30071
+					,"Min Latency": 0.018
+					,"Max Latency": 2.618
+					,"p50.00": 0.303
+					,"p90.00": 0.535
+					,"p99.00": 0.735
+					,"p99.90": 0.887
+					}
+				,"30":{
+					"Bytes RX": 6628915
+					,"Bytes TX": 2781158
+					,"Count": 93365
+					,"Average Latency": 0.322
+					,"Accumulated Latency": 30082
+					,"Min Latency": 0.016
+					,"Max Latency": 1.157
+					,"p50.00": 0.311
+					,"p90.00": 0.543
+					,"p99.00": 0.783
+					,"p99.90": 0.943
+					}
+				,"31":{
+					"Bytes RX": 6685786
+					,"Bytes TX": 2805138
+					,"Count": 94166
+					,"Average Latency": 0.319
+					,"Accumulated Latency": 30078
+					,"Min Latency": 0.015
+					,"Max Latency": 1.519
+					,"p50.00": 0.303
+					,"p90.00": 0.543
+					,"p99.00": 0.727
+					,"p99.90": 0.879
+					}
+				,"32":{
+					"Bytes RX": 6141500
+					,"Bytes TX": 2576813
+					,"Count": 86500
+					,"Average Latency": 0.348
+					,"Accumulated Latency": 30106
+					,"Min Latency": 0.019
+					,"Max Latency": 2.022
+					,"p50.00": 0.335
+					,"p90.00": 0.583
+					,"p99.00": 0.831
+					,"p99.90": 0.983
+					}
+				,"33":{
+					"Bytes RX": 6556211
+					,"Bytes TX": 2750720
+					,"Count": 92341
+					,"Average Latency": 0.326
+					,"Accumulated Latency": 30097
+					,"Min Latency": 0.016
+					,"Max Latency": 1.282
+					,"p50.00": 0.303
+					,"p90.00": 0.543
+					,"p99.00": 0.751
+					,"p99.90": 0.895
+					}
+				,"34":{
+					"Bytes RX": 6538035
+					,"Bytes TX": 2743344
+					,"Count": 92085
+					,"Average Latency": 0.327
+					,"Accumulated Latency": 30104
+					,"Min Latency": 0.019
+					,"Max Latency": 2.491
+					,"p50.00": 0.311
+					,"p90.00": 0.543
+					,"p99.00": 0.767
+					,"p99.90": 0.951
+					}
+				,"35":{
+					"Bytes RX": 6627353
+					,"Bytes TX": 2780620
+					,"Count": 93343
+					,"Average Latency": 0.322
+					,"Accumulated Latency": 30096
+					,"Min Latency": 0.015
+					,"Max Latency": 1.240
+					,"p50.00": 0.311
+					,"p90.00": 0.551
+					,"p99.00": 0.759
+					,"p99.90": 0.919
+					}
+				,"36":{
+					"Bytes RX": 6654333
+					,"Bytes TX": 2791901
+					,"Count": 93723
+					,"Average Latency": 0.321
+					,"Accumulated Latency": 30075
+					,"Min Latency": 0.015
+					,"Max Latency": 1.371
+					,"p50.00": 0.311
+					,"p90.00": 0.535
+					,"p99.00": 0.751
+					,"p99.90": 0.887
+					}
+				,"37":{
+					"Bytes RX": 6668533
+					,"Bytes TX": 2797885
+					,"Count": 93923
+					,"Average Latency": 0.320
+					,"Accumulated Latency": 30075
+					,"Min Latency": 0.015
+					,"Max Latency": 2.320
+					,"p50.00": 0.303
+					,"p90.00": 0.527
+					,"p99.00": 0.735
+					,"p99.90": 0.879
+					}
+				,"38":{
+					"Bytes RX": 6354713
+					,"Bytes TX": 2666154
+					,"Count": 89503
+					,"Average Latency": 0.336
+					,"Accumulated Latency": 30094
+					,"Min Latency": 0.017
+					,"Max Latency": 1.627
+					,"p50.00": 0.335
+					,"p90.00": 0.575
+					,"p99.00": 0.815
+					,"p99.90": 0.975
+					}
+				,"39":{
+					"Bytes RX": 6243527
+					,"Bytes TX": 2619338
+					,"Count": 87937
+					,"Average Latency": 0.342
+					,"Accumulated Latency": 30093
+					,"Min Latency": 0.018
+					,"Max Latency": 1.367
+					,"p50.00": 0.327
+					,"p90.00": 0.583
+					,"p99.00": 0.799
+					,"p99.90": 0.967
+					}
+				,"40":{
+					"Bytes RX": 6634098
+					,"Bytes TX": 2783367
+					,"Count": 93438
+					,"Average Latency": 0.322
+					,"Accumulated Latency": 30083
+					,"Min Latency": 0.019
+					,"Max Latency": 1.702
+					,"p50.00": 0.311
+					,"p90.00": 0.535
+					,"p99.00": 0.743
+					,"p99.90": 0.999
+					}
+				,"41":{
+					"Bytes RX": 6665338
+					,"Bytes TX": 2796525
+					,"Count": 93878
+					,"Average Latency": 0.320
+					,"Accumulated Latency": 30080
+					,"Min Latency": 0.016
+					,"Max Latency": 1.648
+					,"p50.00": 0.311
+					,"p90.00": 0.535
+					,"p99.00": 0.775
+					,"p99.90": 0.911
+					}
+				,"42":{
+					"Bytes RX": 6737261
+					,"Bytes TX": 2826890
+					,"Count": 94891
+					,"Average Latency": 0.317
+					,"Accumulated Latency": 30092
+					,"Min Latency": 0.016
+					,"Max Latency": 1.134
+					,"p50.00": 0.303
+					,"p90.00": 0.535
+					,"p99.00": 0.727
+					,"p99.90": 0.983
+					}
+				,"43":{
+					"Bytes RX": 6594125
+					,"Bytes TX": 2766895
+					,"Count": 92875
+					,"Average Latency": 0.324
+					,"Accumulated Latency": 30111
+					,"Min Latency": 0.018
+					,"Max Latency": 2.244
+					,"p50.00": 0.311
+					,"p90.00": 0.535
+					,"p99.00": 0.759
+					,"p99.90": 0.855
+					}
+				,"44":{
+					"Bytes RX": 6706731
+					,"Bytes TX": 2813998
+					,"Count": 94461
+					,"Average Latency": 0.318
+					,"Accumulated Latency": 30067
+					,"Min Latency": 0.019
+					,"Max Latency": 1.300
+					,"p50.00": 0.303
+					,"p90.00": 0.527
+					,"p99.00": 0.743
+					,"p99.90": 1.007
+					}
+				,"45":{
+					"Bytes RX": 6169048
+					,"Bytes TX": 2588531
+					,"Count": 86888
+					,"Average Latency": 0.346
+					,"Accumulated Latency": 30099
+					,"Min Latency": 0.019
+					,"Max Latency": 1.503
+					,"p50.00": 0.335
+					,"p90.00": 0.567
+					,"p99.00": 0.791
+					,"p99.90": 0.887
+					}
+				,"46":{
+					"Bytes RX": 6554791
+					,"Bytes TX": 2749904
+					,"Count": 92321
+					,"Average Latency": 0.326
+					,"Accumulated Latency": 30085
+					,"Min Latency": 0.015
+					,"Max Latency": 1.429
+					,"p50.00": 0.319
+					,"p90.00": 0.551
+					,"p99.00": 0.775
+					,"p99.90": 0.951
+					}
+				,"47":{
+					"Bytes RX": 6615638
+					,"Bytes TX": 2775688
+					,"Count": 93178
+					,"Average Latency": 0.323
+					,"Accumulated Latency": 30084
+					,"Min Latency": 0.014
+					,"Max Latency": 2.281
+					,"p50.00": 0.311
+					,"p90.00": 0.543
+					,"p99.00": 0.767
+					,"p99.90": 0.959
+					}
+				,"48":{
+					"Bytes RX": 6747059
+					,"Bytes TX": 2830587
+					,"Count": 95029
+					,"Average Latency": 0.317
+					,"Accumulated Latency": 30087
+					,"Min Latency": 0.016
+					,"Max Latency": 1.226
+					,"p50.00": 0.303
+					,"p90.00": 0.535
+					,"p99.00": 0.751
+					,"p99.90": 0.911
+					}
+				,"49":{
+					"Bytes RX": 6721357
+					,"Bytes TX": 2819897
+					,"Count": 94667
+					,"Average Latency": 0.318
+					,"Accumulated Latency": 30082
+					,"Min Latency": 0.015
+					,"Max Latency": 1.250
+					,"p50.00": 0.303
+					,"p90.00": 0.527
+					,"p99.00": 0.735
+					,"p99.90": 0.887
+					}
+				,"50":{
+					"Bytes RX": 6675775
+					,"Bytes TX": 2800981
+					,"Count": 94025
+					,"Average Latency": 0.320
+					,"Accumulated Latency": 30097
+					,"Min Latency": 0.019
+					,"Max Latency": 1.220
+					,"p50.00": 0.303
+					,"p90.00": 0.535
+					,"p99.00": 0.743
+					,"p99.90": 0.895
+					}
+				,"51":{
+					"Bytes RX": 6287973
+					,"Bytes TX": 2637875
+					,"Count": 88563
+					,"Average Latency": 0.340
+					,"Accumulated Latency": 30105
+					,"Min Latency": 0.017
+					,"Max Latency": 4.345
+					,"p50.00": 0.327
+					,"p90.00": 0.559
+					,"p99.00": 0.783
+					,"p99.90": 0.935
+					}
+				,"52":{
+					"Bytes RX": 6315166
+					,"Bytes TX": 2649462
+					,"Count": 88946
+					,"Average Latency": 0.338
+					,"Accumulated Latency": 30091
+					,"Min Latency": 0.017
+					,"Max Latency": 1.350
+					,"p50.00": 0.335
+					,"p90.00": 0.567
+					,"p99.00": 0.791
+					,"p99.90": 0.887
+					}
+				,"53":{
+					"Bytes RX": 5024031
+					,"Bytes TX": 2107899
+					,"Count": 70761
+					,"Average Latency": 0.337
+					,"Accumulated Latency": 23843
+					,"Min Latency": 0.019
+					,"Max Latency": 1.287
+					,"p50.00": 0.319
+					,"p90.00": 0.567
+					,"p99.00": 0.799
+					,"p99.90": 1.023
+					}
+				,"55":{
+					"Bytes RX": 6315450
+					,"Bytes TX": 2649806
+					,"Count": 88950
+					,"Average Latency": 0.760
+					,"Accumulated Latency": 67595
+					,"Min Latency": 0.018
+					,"Max Latency": 1265.246
+					,"p50.00": 0.311
+					,"p90.00": 0.527
+					,"p99.00": 0.743
+					,"p99.90": 0.887
+					}
+				,"56":{
+					"Bytes RX": 6555075
+					,"Bytes TX": 2750334
+					,"Count": 92325
+					,"Average Latency": 0.326
+					,"Accumulated Latency": 30094
+					,"Min Latency": 0.016
+					,"Max Latency": 2.741
+					,"p50.00": 0.319
+					,"p90.00": 0.543
+					,"p99.00": 0.783
+					,"p99.90": 1.047
+					}
+				,"57":{
+					"Bytes RX": 6676272
+					,"Bytes TX": 2801419
+					,"Count": 94032
+					,"Average Latency": 0.320
+					,"Accumulated Latency": 30078
+					,"Min Latency": 0.018
+					,"Max Latency": 1.243
+					,"p50.00": 0.311
+					,"p90.00": 0.535
+					,"p99.00": 0.751
+					,"p99.90": 0.919
+					}
+				,"58":{
+					"Bytes RX": 6688910
+					,"Bytes TX": 2806538
+					,"Count": 94210
+					,"Average Latency": 0.319
+					,"Accumulated Latency": 30085
+					,"Min Latency": 0.018
+					,"Max Latency": 1.505
+					,"p50.00": 0.303
+					,"p90.00": 0.527
+					,"p99.00": 0.735
+					,"p99.90": 0.919
+					}
+				,"59":{
+					"Bytes RX": 6465331
+					,"Bytes TX": 2712481
+					,"Count": 91061
+					,"Average Latency": 0.330
+					,"Accumulated Latency": 30086
+					,"Min Latency": 0.016
+					,"Max Latency": 1.356
+					,"p50.00": 0.319
+					,"p90.00": 0.535
+					,"p99.00": 0.775
+					,"p99.90": 0.935
+					}
+				,"60":{
+					"Bytes RX": 2130
+					,"Bytes TX": 895
+					,"Count": 30
+					,"Average Latency": 2.966
+					,"Accumulated Latency": 88
+					,"Min Latency": 0.264
+					,"Max Latency": 12.984
+					,"p50.00": 0.679
+					,"p90.00": 0.679
+					,"p99.00": 0.679
+					,"p99.90": 0.679
+					}
+				}
+			,"Percentile Latencies":{
+				"p50.00": 0.311
+				,"p90.00": 0.535
+				,"p99.00": 0.759
+				,"p99.90": 0.967
+				,"Histogram log format":{
+					"Compressed Histogram": "HISTFAAAAnh4nC1NX0hTYRTfOfe73/3ut+9ebrOuNMYo7d9DhUX0YEQv4UNvQfQY9VIvQe89yDLzT6gsMhkxJZfFGCJmMk2GxLKhlsvsDzPIRJYtkSk2pshYfXOdA+f3O+d3fud4Gh9WOBz4wlEO/I+8VKrf1DnOrZcH4Oqo3LrWOQxDczD2DVJhHHqgrLSS5wukMKmO3qP+KE2u06aQNp7R/FE2eFePfND9z3jmF5/sdhbfOWOt4smgKCyJ9+1GV5+RjBo9U4Zvyth+azTOGw0J4/FHYzZmtIwa8V6j55GRzonlRbGaEIWgWGwWyR/O7VfOUJsz8JPnxnmmja9/16df6vE7etMXthBikYLmm9EWe7XVNdo/RVd6ad8fNTujzoXVxF+ST5GlMZIOkI41pXNeWRhTUkElUkBfGldnMDSCG0/xfjv6NiHzGz5/gmwCZkegGIbObkj4IdIMudvDt5ZuZK8ELg9cbLngOx89O1GbP5U/sXE0fTh8sH9/3PvVPbr3dWWHvVER3DVgTZsTxrJzSy/qQ6zIYrRfG6ZRtU/NER/pIgGlS8niOAbRj3lIQgxSEIceCEJ9A9y8frXmUt3p4ydrao9U1XgPVNmHvB57X5XHsi03F6btMd0mc9kW3+22GWeCEctiggtqMZNTbhJOqMm4IBYnnFKClEuRESZFISyJHLncoYwTRLkgvC6T2owJSkxLqsJkJkqLyZkMdMkXtHSHU6BEUlllAjIgCJQiJ4CSogSUDKmkMgFJaSiLhiVB7ipUoipZaVWXJxSy49jxA0VGyhxQlxZd5jGsIIrsNcnPoFK+zNTSFwXL7xD3SBGwutTTatwU9f8A2uvCPg=="
+					}
+				}
+			}
+		,"Waits":{
+			"Count": 0
+			,"Ops/sec": 0.00
+			,"Hits/sec": 0.00
+			,"Misses/sec": 0.00
+			,"Connection Errors/sec": 0.00
+			,"Connection Errors": 0
+			,"Latency": 0.000
+			,"Average Latency": 0.000
+			,"Accumulated Latency": 0
+			,"Min Latency": 0.000
+			,"Max Latency": 0.000
+			,"KB/sec": 0.00
+			,"KB/sec RX/TX": 0.00
+			,"KB/sec RX": 0.00
+			,"KB/sec TX": 0.00
+			,"Time-Serie":{
+				"0":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"1":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"2":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"3":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"4":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"5":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"6":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"7":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"8":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"9":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"10":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"11":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"12":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"13":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"14":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"15":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"16":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"17":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"18":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"19":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"20":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"21":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"22":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"23":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"24":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"25":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"26":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"27":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"28":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"29":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"30":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"31":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"32":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"33":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"34":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"35":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"36":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"37":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"38":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"39":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"40":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"41":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"42":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"43":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"44":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"45":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"46":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"47":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"48":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"49":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"50":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"51":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"52":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"53":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"55":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"56":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"57":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"58":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"59":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				,"60":{
+					"Bytes RX": 0
+					,"Bytes TX": 0
+					,"Count": 0
+					}
+				}
+			,"Percentile Latencies":{
+				"p50.00": 0.000
+				,"p90.00": 0.000
+				,"p99.00": 0.000
+				,"p99.90": 0.000
+				,"Histogram log format":{
+					"Compressed Histogram": "HISTFAAAACF4nJNpmSzMwMDAyAABTFCaC0QoH3ZjsP8AEWAEAEsrA7A="
+					}
+				}
+			}
+		,"Totals":{
+			"Count": 5587699
+			,"Ops/sec": 93124.35
+			,"Hits/sec": 88467.87
+			,"Misses/sec": 0.00
+			,"Connection Errors/sec": 0.00
+			,"Connection Errors": 0
+			,"Latency": 0.340
+			,"Average Latency": 0.340
+			,"Accumulated Latency": 1901787
+			,"Min Latency": 0.008
+			,"Max Latency": 1269.759
+			,"KB/sec": 9188.64
+			,"KB/sec RX/TX": 9188.64
+			,"KB/sec RX": 6156.74
+			,"KB/sec TX": 3031.91
+			,"Time-Serie":{
+				"0":{
+					"Bytes RX": 6632890
+					,"Bytes TX": 3267636
+					,"Count": 97988
+					,"Average Latency": 0.323
+					,"Accumulated Latency": 31671
+					,"Min Latency": 0.018
+					,"Max Latency": 1.305
+					,"p50.00": 0.311
+					,"p90.00": 0.535
+					,"p99.00": 0.759
+					,"p99.90": 0.943
+					}
+				,"1":{
+					"Bytes RX": 6435633
+					,"Bytes TX": 3169293
+					,"Count": 95061
+					,"Average Latency": 0.333
+					,"Accumulated Latency": 31690
+					,"Min Latency": 0.018
+					,"Max Latency": 1.348
+					,"p50.00": 0.319
+					,"p90.00": 0.559
+					,"p99.00": 0.799
+					,"p99.90": 0.983
+					}
+				,"2":{
+					"Bytes RX": 6736434
+					,"Bytes TX": 3317552
+					,"Count": 99504
+					,"Average Latency": 0.318
+					,"Accumulated Latency": 31680
+					,"Min Latency": 0.016
+					,"Max Latency": 1.142
+					,"p50.00": 0.303
+					,"p90.00": 0.535
+					,"p99.00": 0.719
+					,"p99.90": 0.871
+					}
+				,"3":{
+					"Bytes RX": 6699891
+					,"Bytes TX": 3299049
+					,"Count": 98967
+					,"Average Latency": 0.320
+					,"Accumulated Latency": 31677
+					,"Min Latency": 0.019
+					,"Max Latency": 1.244
+					,"p50.00": 0.311
+					,"p90.00": 0.527
+					,"p99.00": 0.775
+					,"p99.90": 0.983
+					}
+				,"4":{
+					"Bytes RX": 6206675
+					,"Bytes TX": 3056612
+					,"Count": 91681
+					,"Average Latency": 0.346
+					,"Accumulated Latency": 31690
+					,"Min Latency": 0.019
+					,"Max Latency": 1.732
+					,"p50.00": 0.335
+					,"p90.00": 0.567
+					,"p99.00": 0.783
+					,"p99.90": 1.015
+					}
+				,"5":{
+					"Bytes RX": 6520707
+					,"Bytes TX": 3211035
+					,"Count": 96315
+					,"Average Latency": 0.329
+					,"Accumulated Latency": 31681
+					,"Min Latency": 0.018
+					,"Max Latency": 1.326
+					,"p50.00": 0.319
+					,"p90.00": 0.543
+					,"p99.00": 0.759
+					,"p99.90": 0.919
+					}
+				,"6":{
+					"Bytes RX": 6695317
+					,"Bytes TX": 3297355
+					,"Count": 98897
+					,"Average Latency": 0.320
+					,"Accumulated Latency": 31677
+					,"Min Latency": 0.016
+					,"Max Latency": 2.546
+					,"p50.00": 0.311
+					,"p90.00": 0.527
+					,"p99.00": 0.767
+					,"p99.90": 0.927
+					}
+				,"7":{
+					"Bytes RX": 6745349
+					,"Bytes TX": 3321965
+					,"Count": 99637
+					,"Average Latency": 0.318
+					,"Accumulated Latency": 31680
+					,"Min Latency": 0.017
+					,"Max Latency": 1.371
+					,"p50.00": 0.303
+					,"p90.00": 0.535
+					,"p99.00": 0.751
+					,"p99.90": 0.911
+					}
+				,"8":{
+					"Bytes RX": 6704080
+					,"Bytes TX": 3301115
+					,"Count": 99026
+					,"Average Latency": 0.320
+					,"Accumulated Latency": 31676
+					,"Min Latency": 0.017
+					,"Max Latency": 3.086
+					,"p50.00": 0.311
+					,"p90.00": 0.527
+					,"p99.00": 0.735
+					,"p99.90": 1.007
+					}
+				,"9":{
+					"Bytes RX": 6642501
+					,"Bytes TX": 3270820
+					,"Count": 98115
+					,"Average Latency": 0.323
+					,"Accumulated Latency": 31678
+					,"Min Latency": 0.016
+					,"Max Latency": 5.060
+					,"p50.00": 0.311
+					,"p90.00": 0.543
+					,"p99.00": 0.743
+					,"p99.90": 0.943
+					}
+				,"10":{
+					"Bytes RX": 6249430
+					,"Bytes TX": 3077746
+					,"Count": 92312
+					,"Average Latency": 0.343
+					,"Accumulated Latency": 31697
+					,"Min Latency": 0.018
+					,"Max Latency": 14.162
+					,"p50.00": 0.311
+					,"p90.00": 0.559
+					,"p99.00": 0.911
+					,"p99.90": 3.103
+					}
+				,"11":{
+					"Bytes RX": 6197887
+					,"Bytes TX": 3051965
+					,"Count": 91547
+					,"Average Latency": 0.346
+					,"Accumulated Latency": 31691
+					,"Min Latency": 0.017
+					,"Max Latency": 1.445
+					,"p50.00": 0.335
+					,"p90.00": 0.559
+					,"p99.00": 0.799
+					,"p99.90": 1.039
+					}
+				,"12":{
+					"Bytes RX": 6733457
+					,"Bytes TX": 3316152
+					,"Count": 99463
+					,"Average Latency": 0.318
+					,"Accumulated Latency": 31677
+					,"Min Latency": 0.016
+					,"Max Latency": 1.240
+					,"p50.00": 0.311
+					,"p90.00": 0.527
+					,"p99.00": 0.759
+					,"p99.90": 0.967
+					}
+				,"13":{
+					"Bytes RX": 6683040
+					,"Bytes TX": 3290425
+					,"Count": 98712
+					,"Average Latency": 0.321
+					,"Accumulated Latency": 31679
+					,"Min Latency": 0.016
+					,"Max Latency": 2.583
+					,"p50.00": 0.311
+					,"p90.00": 0.535
+					,"p99.00": 0.759
+					,"p99.90": 0.951
+					}
+				,"14":{
+					"Bytes RX": 6692416
+					,"Bytes TX": 3296190
+					,"Count": 98858
+					,"Average Latency": 0.320
+					,"Accumulated Latency": 31678
+					,"Min Latency": 0.017
+					,"Max Latency": 1.297
+					,"p50.00": 0.311
+					,"p90.00": 0.543
+					,"p99.00": 0.775
+					,"p99.90": 0.927
+					}
+				,"15":{
+					"Bytes RX": 6676686
+					,"Bytes TX": 3287386
+					,"Count": 98616
+					,"Average Latency": 0.321
+					,"Accumulated Latency": 31681
+					,"Min Latency": 0.016
+					,"Max Latency": 2.954
+					,"p50.00": 0.311
+					,"p90.00": 0.535
+					,"p99.00": 0.767
+					,"p99.90": 0.943
+					}
+				,"16":{
+					"Bytes RX": 6735095
+					,"Bytes TX": 3316361
+					,"Count": 99487
+					,"Average Latency": 0.318
+					,"Accumulated Latency": 31677
+					,"Min Latency": 0.018
+					,"Max Latency": 1.220
+					,"p50.00": 0.311
+					,"p90.00": 0.535
+					,"p99.00": 0.727
+					,"p99.90": 0.911
+					}
+				,"17":{
+					"Bytes RX": 6317916
+					,"Bytes TX": 3111492
+					,"Count": 93324
+					,"Average Latency": 0.340
+					,"Accumulated Latency": 31690
+					,"Min Latency": 0.018
+					,"Max Latency": 2.766
+					,"p50.00": 0.335
+					,"p90.00": 0.583
+					,"p99.00": 0.807
+					,"p99.90": 1.023
+					}
+				,"18":{
+					"Bytes RX": 6409481
+					,"Bytes TX": 3156253
+					,"Count": 94675
+					,"Average Latency": 0.335
+					,"Accumulated Latency": 31686
+					,"Min Latency": 0.017
+					,"Max Latency": 1.322
+					,"p50.00": 0.327
+					,"p90.00": 0.559
+					,"p99.00": 0.783
+					,"p99.90": 0.919
+					}
+				,"19":{
+					"Bytes RX": 6727443
+					,"Bytes TX": 3312241
+					,"Count": 99369
+					,"Average Latency": 0.319
+					,"Accumulated Latency": 31677
+					,"Min Latency": 0.017
+					,"Max Latency": 2.584
+					,"p50.00": 0.303
+					,"p90.00": 0.527
+					,"p99.00": 0.759
+					,"p99.90": 0.903
+					}
+				,"20":{
+					"Bytes RX": 187572
+					,"Bytes TX": 92552
+					,"Count": 2772
+					,"Average Latency": 0.324
+					,"Accumulated Latency": 897
+					,"Min Latency": 0.029
+					,"Max Latency": 1.093
+					,"p50.00": 0.359
+					,"p90.00": 0.551
+					,"p99.00": 0.775
+					,"p99.90": 0.839
+					}
+				,"21":{
+					"Bytes RX": 4718355
+					,"Bytes TX": 2323943
+					,"Count": 69699
+					,"Average Latency": 0.902
+					,"Accumulated Latency": 62864
+					,"Min Latency": 0.018
+					,"Max Latency": 1263.846
+					,"p50.00": 0.319
+					,"p90.00": 0.527
+					,"p99.00": 0.759
+					,"p99.90": 0.871
+					}
+				,"22":{
+					"Bytes RX": 6611141
+					,"Bytes TX": 3255491
+					,"Count": 97651
+					,"Average Latency": 0.324
+					,"Accumulated Latency": 31678
+					,"Min Latency": 0.017
+					,"Max Latency": 1.827
+					,"p50.00": 0.311
+					,"p90.00": 0.543
+					,"p99.00": 0.791
+					,"p99.90": 1.015
+					}
+				,"23":{
+					"Bytes RX": 6735283
+					,"Bytes TX": 3316856
+					,"Count": 99485
+					,"Average Latency": 0.318
+					,"Accumulated Latency": 31677
+					,"Min Latency": 0.016
+					,"Max Latency": 2.891
+					,"p50.00": 0.311
+					,"p90.00": 0.543
+					,"p99.00": 0.751
+					,"p99.90": 0.983
+					}
+				,"24":{
+					"Bytes RX": 6708715
+					,"Bytes TX": 3303791
+					,"Count": 99095
+					,"Average Latency": 0.320
+					,"Accumulated Latency": 31682
+					,"Min Latency": 0.018
+					,"Max Latency": 1.183
+					,"p50.00": 0.319
+					,"p90.00": 0.535
+					,"p99.00": 0.711
+					,"p99.90": 0.879
+					}
+				,"25":{
+					"Bytes RX": 6414329
+					,"Bytes TX": 3158653
+					,"Count": 94747
+					,"Average Latency": 0.334
+					,"Accumulated Latency": 31687
+					,"Min Latency": 0.016
+					,"Max Latency": 1.868
+					,"p50.00": 0.327
+					,"p90.00": 0.551
+					,"p99.00": 0.791
+					,"p99.90": 0.999
+					}
+				,"26":{
+					"Bytes RX": 6305010
+					,"Bytes TX": 3105135
+					,"Count": 93132
+					,"Average Latency": 0.340
+					,"Accumulated Latency": 31686
+					,"Min Latency": 0.018
+					,"Max Latency": 1.555
+					,"p50.00": 0.327
+					,"p90.00": 0.567
+					,"p99.00": 0.823
+					,"p99.90": 1.103
+					}
+				,"27":{
+					"Bytes RX": 6736997
+					,"Bytes TX": 3317359
+					,"Count": 99511
+					,"Average Latency": 0.318
+					,"Accumulated Latency": 31676
+					,"Min Latency": 0.018
+					,"Max Latency": 1.345
+					,"p50.00": 0.311
+					,"p90.00": 0.535
+					,"p99.00": 0.743
+					,"p99.90": 0.887
+					}
+				,"28":{
+					"Bytes RX": 6722686
+					,"Bytes TX": 3310859
+					,"Count": 99302
+					,"Average Latency": 0.319
+					,"Accumulated Latency": 31676
+					,"Min Latency": 0.018
+					,"Max Latency": 1.195
+					,"p50.00": 0.303
+					,"p90.00": 0.543
+					,"p99.00": 0.759
+					,"p99.90": 0.879
+					}
+				,"29":{
+					"Bytes RX": 6755542
+					,"Bytes TX": 3326863
+					,"Count": 99788
+					,"Average Latency": 0.317
+					,"Accumulated Latency": 31676
+					,"Min Latency": 0.018
+					,"Max Latency": 2.618
+					,"p50.00": 0.303
+					,"p90.00": 0.535
+					,"p99.00": 0.735
+					,"p99.90": 0.887
+					}
+				,"30":{
+					"Bytes RX": 6653485
+					,"Bytes TX": 3276443
+					,"Count": 98279
+					,"Average Latency": 0.322
+					,"Accumulated Latency": 31680
+					,"Min Latency": 0.016
+					,"Max Latency": 1.224
+					,"p50.00": 0.311
+					,"p90.00": 0.543
+					,"p99.00": 0.775
+					,"p99.90": 0.943
+					}
+				,"31":{
+					"Bytes RX": 6710551
+					,"Bytes TX": 3304305
+					,"Count": 99119
+					,"Average Latency": 0.320
+					,"Accumulated Latency": 31679
+					,"Min Latency": 0.015
+					,"Max Latency": 1.519
+					,"p50.00": 0.303
+					,"p90.00": 0.543
+					,"p99.00": 0.727
+					,"p99.90": 0.879
+					}
+				,"32":{
+					"Bytes RX": 6164275
+					,"Bytes TX": 3035925
+					,"Count": 91055
+					,"Average Latency": 0.348
+					,"Accumulated Latency": 31691
+					,"Min Latency": 0.019
+					,"Max Latency": 2.022
+					,"p50.00": 0.335
+					,"p90.00": 0.583
+					,"p99.00": 0.831
+					,"p99.90": 0.983
+					}
+				,"33":{
+					"Bytes RX": 6580506
+					,"Bytes TX": 3240564
+					,"Count": 97200
+					,"Average Latency": 0.326
+					,"Accumulated Latency": 31684
+					,"Min Latency": 0.016
+					,"Max Latency": 1.282
+					,"p50.00": 0.303
+					,"p90.00": 0.535
+					,"p99.00": 0.751
+					,"p99.90": 0.911
+					}
+				,"34":{
+					"Bytes RX": 6562270
+					,"Bytes TX": 3231921
+					,"Count": 96932
+					,"Average Latency": 0.327
+					,"Accumulated Latency": 31687
+					,"Min Latency": 0.019
+					,"Max Latency": 2.491
+					,"p50.00": 0.311
+					,"p90.00": 0.543
+					,"p99.00": 0.767
+					,"p99.90": 0.951
+					}
+				,"35":{
+					"Bytes RX": 6651923
+					,"Bytes TX": 3275858
+					,"Count": 98257
+					,"Average Latency": 0.322
+					,"Accumulated Latency": 31681
+					,"Min Latency": 0.015
+					,"Max Latency": 1.265
+					,"p50.00": 0.311
+					,"p90.00": 0.543
+					,"p99.00": 0.767
+					,"p99.90": 0.935
+					}
+				,"36":{
+					"Bytes RX": 6678998
+					,"Bytes TX": 3289143
+					,"Count": 98656
+					,"Average Latency": 0.321
+					,"Accumulated Latency": 31681
+					,"Min Latency": 0.015
+					,"Max Latency": 1.371
+					,"p50.00": 0.311
+					,"p90.00": 0.535
+					,"p99.00": 0.759
+					,"p99.90": 0.903
+					}
+				,"37":{
+					"Bytes RX": 6693248
+					,"Bytes TX": 3295969
+					,"Count": 98866
+					,"Average Latency": 0.320
+					,"Accumulated Latency": 31674
+					,"Min Latency": 0.015
+					,"Max Latency": 2.320
+					,"p50.00": 0.303
+					,"p90.00": 0.527
+					,"p99.00": 0.735
+					,"p99.90": 0.879
+					}
+				,"38":{
+					"Bytes RX": 6378258
+					,"Bytes TX": 3140783
+					,"Count": 94212
+					,"Average Latency": 0.336
+					,"Accumulated Latency": 31690
+					,"Min Latency": 0.017
+					,"Max Latency": 1.627
+					,"p50.00": 0.335
+					,"p90.00": 0.575
+					,"p99.00": 0.815
+					,"p99.90": 0.975
+					}
+				,"39":{
+					"Bytes RX": 6266667
+					,"Bytes TX": 3085782
+					,"Count": 92565
+					,"Average Latency": 0.342
+					,"Accumulated Latency": 31692
+					,"Min Latency": 0.018
+					,"Max Latency": 1.409
+					,"p50.00": 0.327
+					,"p90.00": 0.575
+					,"p99.00": 0.799
+					,"p99.90": 0.983
+					}
+				,"40":{
+					"Bytes RX": 6658693
+					,"Bytes TX": 3279130
+					,"Count": 98357
+					,"Average Latency": 0.322
+					,"Accumulated Latency": 31681
+					,"Min Latency": 0.019
+					,"Max Latency": 1.702
+					,"p50.00": 0.311
+					,"p90.00": 0.535
+					,"p99.00": 0.743
+					,"p99.90": 0.999
+					}
+				,"41":{
+					"Bytes RX": 6690043
+					,"Bytes TX": 3294519
+					,"Count": 98819
+					,"Average Latency": 0.321
+					,"Accumulated Latency": 31676
+					,"Min Latency": 0.016
+					,"Max Latency": 1.648
+					,"p50.00": 0.311
+					,"p90.00": 0.535
+					,"p99.00": 0.759
+					,"p99.90": 0.911
+					}
+				,"42":{
+					"Bytes RX": 6762241
+					,"Bytes TX": 3330432
+					,"Count": 99887
+					,"Average Latency": 0.317
+					,"Accumulated Latency": 31680
+					,"Min Latency": 0.016
+					,"Max Latency": 1.134
+					,"p50.00": 0.303
+					,"p90.00": 0.535
+					,"p99.00": 0.727
+					,"p99.90": 0.983
+					}
+				,"43":{
+					"Bytes RX": 6618535
+					,"Bytes TX": 3259004
+					,"Count": 97757
+					,"Average Latency": 0.324
+					,"Accumulated Latency": 31676
+					,"Min Latency": 0.018
+					,"Max Latency": 2.244
+					,"p50.00": 0.311
+					,"p90.00": 0.535
+					,"p99.00": 0.767
+					,"p99.90": 0.863
+					}
+				,"44":{
+					"Bytes RX": 6731601
+					,"Bytes TX": 3315404
+					,"Count": 99435
+					,"Average Latency": 0.319
+					,"Accumulated Latency": 31674
+					,"Min Latency": 0.019
+					,"Max Latency": 1.300
+					,"p50.00": 0.303
+					,"p90.00": 0.527
+					,"p99.00": 0.743
+					,"p99.90": 1.007
+					}
+				,"45":{
+					"Bytes RX": 6191938
+					,"Bytes TX": 3049925
+					,"Count": 91466
+					,"Average Latency": 0.346
+					,"Accumulated Latency": 31689
+					,"Min Latency": 0.019
+					,"Max Latency": 1.503
+					,"p50.00": 0.335
+					,"p90.00": 0.567
+					,"p99.00": 0.791
+					,"p99.90": 0.895
+					}
+				,"46":{
+					"Bytes RX": 6579071
+					,"Bytes TX": 3239304
+					,"Count": 97177
+					,"Average Latency": 0.326
+					,"Accumulated Latency": 31686
+					,"Min Latency": 0.015
+					,"Max Latency": 1.429
+					,"p50.00": 0.319
+					,"p90.00": 0.551
+					,"p99.00": 0.775
+					,"p99.90": 0.967
+					}
+				,"47":{
+					"Bytes RX": 6640153
+					,"Bytes TX": 3269862
+					,"Count": 98081
+					,"Average Latency": 0.323
+					,"Accumulated Latency": 31676
+					,"Min Latency": 0.014
+					,"Max Latency": 2.281
+					,"p50.00": 0.311
+					,"p90.00": 0.543
+					,"p99.00": 0.767
+					,"p99.90": 0.959
+					}
+				,"48":{
+					"Bytes RX": 6772074
+					,"Bytes TX": 3334869
+					,"Count": 100032
+					,"Average Latency": 0.317
+					,"Accumulated Latency": 31671
+					,"Min Latency": 0.016
+					,"Max Latency": 1.226
+					,"p50.00": 0.303
+					,"p90.00": 0.535
+					,"p99.00": 0.751
+					,"p99.90": 0.927
+					}
+				,"49":{
+					"Bytes RX": 6746257
+					,"Bytes TX": 3321770
+					,"Count": 99647
+					,"Average Latency": 0.318
+					,"Accumulated Latency": 31670
+					,"Min Latency": 0.015
+					,"Max Latency": 1.250
+					,"p50.00": 0.303
+					,"p90.00": 0.527
+					,"p99.00": 0.743
+					,"p99.90": 0.887
+					}
+				,"50":{
+					"Bytes RX": 6700520
+					,"Bytes TX": 3299810
+					,"Count": 98974
+					,"Average Latency": 0.320
+					,"Accumulated Latency": 31679
+					,"Min Latency": 0.019
+					,"Max Latency": 1.220
+					,"p50.00": 0.303
+					,"p90.00": 0.535
+					,"p99.00": 0.735
+					,"p99.90": 0.895
+					}
+				,"51":{
+					"Bytes RX": 6311283
+					,"Bytes TX": 3107684
+					,"Count": 93225
+					,"Average Latency": 0.340
+					,"Accumulated Latency": 31683
+					,"Min Latency": 0.017
+					,"Max Latency": 4.345
+					,"p50.00": 0.327
+					,"p90.00": 0.559
+					,"p99.00": 0.783
+					,"p99.90": 0.935
+					}
+				,"52":{
+					"Bytes RX": 6338586
+					,"Bytes TX": 3121603
+					,"Count": 93630
+					,"Average Latency": 0.338
+					,"Accumulated Latency": 31692
+					,"Min Latency": 0.017
+					,"Max Latency": 1.350
+					,"p50.00": 0.335
+					,"p90.00": 0.567
+					,"p99.00": 0.783
+					,"p99.90": 0.903
+					}
+				,"53":{
+					"Bytes RX": 5042651
+					,"Bytes TX": 2483290
+					,"Count": 74485
+					,"Average Latency": 0.337
+					,"Accumulated Latency": 25105
+					,"Min Latency": 0.019
+					,"Max Latency": 1.287
+					,"p50.00": 0.319
+					,"p90.00": 0.567
+					,"p99.00": 0.791
+					,"p99.90": 1.023
+					}
+				,"55":{
+					"Bytes RX": 6338855
+					,"Bytes TX": 3121690
+					,"Count": 93631
+					,"Average Latency": 0.751
+					,"Accumulated Latency": 70339
+					,"Min Latency": 0.018
+					,"Max Latency": 1265.246
+					,"p50.00": 0.311
+					,"p90.00": 0.527
+					,"p99.00": 0.735
+					,"p99.90": 0.887
+					}
+				,"56":{
+					"Bytes RX": 6579365
+					,"Bytes TX": 3239909
+					,"Count": 97183
+					,"Average Latency": 0.326
+					,"Accumulated Latency": 31687
+					,"Min Latency": 0.016
+					,"Max Latency": 2.741
+					,"p50.00": 0.319
+					,"p90.00": 0.543
+					,"p99.00": 0.775
+					,"p99.90": 1.047
+					}
+				,"57":{
+					"Bytes RX": 6701012
+					,"Bytes TX": 3300083
+					,"Count": 98980
+					,"Average Latency": 0.320
+					,"Accumulated Latency": 31674
+					,"Min Latency": 0.018
+					,"Max Latency": 1.243
+					,"p50.00": 0.311
+					,"p90.00": 0.535
+					,"p99.00": 0.759
+					,"p99.90": 0.919
+					}
+				,"58":{
+					"Bytes RX": 6713705
+					,"Bytes TX": 3306327
+					,"Count": 99169
+					,"Average Latency": 0.319
+					,"Accumulated Latency": 31677
+					,"Min Latency": 0.018
+					,"Max Latency": 1.505
+					,"p50.00": 0.303
+					,"p90.00": 0.527
+					,"p99.00": 0.735
+					,"p99.90": 0.919
+					}
+				,"59":{
+					"Bytes RX": 6489301
+					,"Bytes TX": 3195630
+					,"Count": 95855
+					,"Average Latency": 0.331
+					,"Accumulated Latency": 31683
+					,"Min Latency": 0.016
+					,"Max Latency": 1.356
+					,"p50.00": 0.319
+					,"p90.00": 0.543
+					,"p99.00": 0.775
+					,"p99.90": 0.935
+					}
+				,"60":{
+					"Bytes RX": 2140
+					,"Bytes TX": 1097
+					,"Count": 32
+					,"Average Latency": 2.822
+					,"Accumulated Latency": 90
+					,"Min Latency": 0.264
+					,"Max Latency": 12.984
+					,"p50.00": 0.679
+					,"p90.00": 0.679
+					,"p99.00": 0.679
+					,"p99.90": 0.679
+					}
+				}
+			,"Percentile Latencies":{
+				"p50.00": 0.311
+				,"p90.00": 0.535
+				,"p99.00": 0.759
+				,"p99.90": 0.975
+				,"Histogram log format":{
+					"Compressed Histogram": "HISTFAAAAnh4nC1NX0iTURTfOd/97ne/u/tdP2csGUNiChEUSUiFEfVUb9FLED2Hb/UUPautYbJSSsiWqKwpPUwbWqZDbFHIsBRaQSZLZY1YomuMYdEf6X6u87uc8zu/e87v+IP36lwunHFVA/9X7qTGV2dcp0pVATzB+s62pVn48Bk28zD1HO+MaLMxkv1Lolt6JU7Ta7Q4YLzNGKkBtlpk6Tkz2cNXC3x6zD38zV28L5KfxFLQej1j/fpize1Y672yLybbR2R2WG48lV2PZHhMph7I/F1Z+G1lt6zcG6tvyqpErNR3kVkWySci2SXGP7rL4+7cTff0ex4e4isVc+GFGewx01kWTrBwBytnjNCQEd+mqUWaf0g7K/rEoh6J6qM/ycoyKTwjm7dId1mLZLTuSW2+V8tvY3oNQ2lcn8SdCC7fwPltSK7B4DsYeAl9E1AagVg/lG9DtAP6rwevRC4nLmUuDJ/Lny2d3jiZPzbbMnq4dGB6/+PG8X1R/6avUB/au7GnyzNRm6oZlAmR5in+h8XNHF0xvtKiPq/36zGSIHFtVAtrSziFgxjEHCzAOqQhBlEIQS9cu9p29OL51ubjLa3NgSOBpibfwYaG+kDAb3ttnxC212/7pfB4Pdzr8zLOBKe2zQWX1MNsTrkknFLJuCA2J4JSilQI1VP1uNonnHMUnFAlEERKid3gkdTLmKBE2oxzYTOJtqRSMBXoYYIpG4KcglqiKhMFQAYElYKcACqKqqB6SBVVACSOqJKBux9ANaqqrpgzaioLzRnbhWOFjFQ5oKlWTIVDWEc01RuKn0Ct6swUAaTarq1zsRadDcAaxZw7jfhDtMM/V37CQg=="
+					}
+				}
+			}
+		,"CPU Stats":{
+			"1":{
+				"Main Thread": 0.02
+				,"Thread 0": 51.55
+				,"Thread 1": 50.65
+				,"Thread 2": 49.68
+				,"Thread 3": 51.83
+				,"Thread 4": 51.77
+				,"Thread 5": 51.30
+				,"Thread 6": 51.60
+				,"Thread 7": 52.42
+				}
+			,"2":{
+				"Main Thread": 0.03
+				,"Thread 0": 50.51
+				,"Thread 1": 50.21
+				,"Thread 2": 48.78
+				,"Thread 3": 51.71
+				,"Thread 4": 50.88
+				,"Thread 5": 50.64
+				,"Thread 6": 51.75
+				,"Thread 7": 51.48
+				}
+			,"3":{
+				"Main Thread": 0.02
+				,"Thread 0": 51.61
+				,"Thread 1": 50.45
+				,"Thread 2": 50.01
+				,"Thread 3": 52.75
+				,"Thread 4": 51.57
+				,"Thread 5": 51.26
+				,"Thread 6": 51.34
+				,"Thread 7": 53.46
+				}
+			,"4":{
+				"Main Thread": 0.01
+				,"Thread 0": 52.19
+				,"Thread 1": 51.05
+				,"Thread 2": 49.83
+				,"Thread 3": 52.46
+				,"Thread 4": 51.66
+				,"Thread 5": 52.03
+				,"Thread 6": 51.26
+				,"Thread 7": 52.17
+				}
+			,"5":{
+				"Main Thread": 0.01
+				,"Thread 0": 49.62
+				,"Thread 1": 50.14
+				,"Thread 2": 48.96
+				,"Thread 3": 51.79
+				,"Thread 4": 51.55
+				,"Thread 5": 52.10
+				,"Thread 6": 51.96
+				,"Thread 7": 52.28
+				}
+			,"6":{
+				"Main Thread": 0.01
+				,"Thread 0": 50.68
+				,"Thread 1": 51.39
+				,"Thread 2": 48.85
+				,"Thread 3": 52.49
+				,"Thread 4": 51.28
+				,"Thread 5": 51.68
+				,"Thread 6": 52.18
+				,"Thread 7": 53.32
+				}
+			,"7":{
+				"Main Thread": 0.01
+				,"Thread 0": 50.50
+				,"Thread 1": 50.87
+				,"Thread 2": 48.99
+				,"Thread 3": 52.53
+				,"Thread 4": 50.80
+				,"Thread 5": 51.20
+				,"Thread 6": 53.16
+				,"Thread 7": 52.84
+				}
+			,"8":{
+				"Main Thread": 0.01
+				,"Thread 0": 53.12
+				,"Thread 1": 51.17
+				,"Thread 2": 49.77
+				,"Thread 3": 52.29
+				,"Thread 4": 52.11
+				,"Thread 5": 51.92
+				,"Thread 6": 52.17
+				,"Thread 7": 53.34
+				}
+			,"9":{
+				"Main Thread": 0.01
+				,"Thread 0": 51.55
+				,"Thread 1": 50.95
+				,"Thread 2": 48.54
+				,"Thread 3": 52.35
+				,"Thread 4": 50.47
+				,"Thread 5": 52.49
+				,"Thread 6": 53.27
+				,"Thread 7": 53.17
+				}
+			,"10":{
+				"Main Thread": 0.01
+				,"Thread 0": 50.43
+				,"Thread 1": 51.35
+				,"Thread 2": 48.26
+				,"Thread 3": 52.25
+				,"Thread 4": 51.63
+				,"Thread 5": 51.48
+				,"Thread 6": 50.49
+				,"Thread 7": 53.14
+				}
+			,"11":{
+				"Main Thread": 0.02
+				,"Thread 0": 49.81
+				,"Thread 1": 48.84
+				,"Thread 2": 46.07
+				,"Thread 3": 50.09
+				,"Thread 4": 50.73
+				,"Thread 5": 50.66
+				,"Thread 6": 49.08
+				,"Thread 7": 50.64
+				}
+			,"12":{
+				"Main Thread": 0.01
+				,"Thread 0": 50.07
+				,"Thread 1": 50.42
+				,"Thread 2": 48.91
+				,"Thread 3": 51.86
+				,"Thread 4": 50.07
+				,"Thread 5": 50.56
+				,"Thread 6": 51.80
+				,"Thread 7": 52.82
+				}
+			,"13":{
+				"Main Thread": 0.03
+				,"Thread 0": 52.22
+				,"Thread 1": 50.42
+				,"Thread 2": 49.05
+				,"Thread 3": 53.34
+				,"Thread 4": 51.76
+				,"Thread 5": 51.27
+				,"Thread 6": 52.94
+				,"Thread 7": 52.93
+				}
+			,"14":{
+				"Main Thread": 0.02
+				,"Thread 0": 50.64
+				,"Thread 1": 51.63
+				,"Thread 2": 50.06
+				,"Thread 3": 52.32
+				,"Thread 4": 52.82
+				,"Thread 5": 50.45
+				,"Thread 6": 51.60
+				,"Thread 7": 53.66
+				}
+			,"15":{
+				"Main Thread": 0.01
+				,"Thread 0": 51.98
+				,"Thread 1": 52.25
+				,"Thread 2": 49.80
+				,"Thread 3": 50.77
+				,"Thread 4": 50.64
+				,"Thread 5": 52.14
+				,"Thread 6": 51.33
+				,"Thread 7": 53.83
+				}
+			,"16":{
+				"Main Thread": 0.02
+				,"Thread 0": 51.82
+				,"Thread 1": 50.85
+				,"Thread 2": 49.38
+				,"Thread 3": 51.72
+				,"Thread 4": 51.35
+				,"Thread 5": 52.61
+				,"Thread 6": 52.31
+				,"Thread 7": 52.73
+				}
+			,"17":{
+				"Main Thread": 0.01
+				,"Thread 0": 52.37
+				,"Thread 1": 51.02
+				,"Thread 2": 50.14
+				,"Thread 3": 51.34
+				,"Thread 4": 52.44
+				,"Thread 5": 51.91
+				,"Thread 6": 53.10
+				,"Thread 7": 52.93
+				}
+			,"18":{
+				"Main Thread": 0.02
+				,"Thread 0": 50.66
+				,"Thread 1": 50.74
+				,"Thread 2": 49.30
+				,"Thread 3": 52.32
+				,"Thread 4": 51.67
+				,"Thread 5": 51.55
+				,"Thread 6": 51.39
+				,"Thread 7": 52.37
+				}
+			,"19":{
+				"Main Thread": 0.03
+				,"Thread 0": 50.40
+				,"Thread 1": 50.52
+				,"Thread 2": 48.39
+				,"Thread 3": 51.83
+				,"Thread 4": 51.59
+				,"Thread 5": 51.52
+				,"Thread 6": 51.34
+				,"Thread 7": 53.69
+				}
+			,"20":{
+				"Main Thread": 0.01
+				,"Thread 0": 51.88
+				,"Thread 1": 51.98
+				,"Thread 2": 48.89
+				,"Thread 3": 51.48
+				,"Thread 4": 51.90
+				,"Thread 5": 52.49
+				,"Thread 6": 52.21
+				,"Thread 7": 52.82
+				}
+			,"21":{
+				"Main Thread": 0.01
+				,"Thread 0": 22.76
+				,"Thread 1": 22.62
+				,"Thread 2": 21.80
+				,"Thread 3": 23.11
+				,"Thread 4": 22.24
+				,"Thread 5": 22.57
+				,"Thread 6": 23.24
+				,"Thread 7": 23.76
+				}
+			,"22":{
+				"Main Thread": 0.01
+				,"Thread 0": 51.06
+				,"Thread 1": 51.24
+				,"Thread 2": 49.25
+				,"Thread 3": 51.36
+				,"Thread 4": 51.23
+				,"Thread 5": 52.25
+				,"Thread 6": 52.04
+				,"Thread 7": 52.62
+				}
+			,"23":{
+				"Main Thread": 0.02
+				,"Thread 0": 51.70
+				,"Thread 1": 51.39
+				,"Thread 2": 49.24
+				,"Thread 3": 51.41
+				,"Thread 4": 51.90
+				,"Thread 5": 51.87
+				,"Thread 6": 50.66
+				,"Thread 7": 53.33
+				}
+			,"24":{
+				"Main Thread": 0.02
+				,"Thread 0": 51.24
+				,"Thread 1": 51.59
+				,"Thread 2": 48.64
+				,"Thread 3": 52.01
+				,"Thread 4": 50.32
+				,"Thread 5": 51.31
+				,"Thread 6": 52.03
+				,"Thread 7": 53.33
+				}
+			,"25":{
+				"Main Thread": 0.02
+				,"Thread 0": 50.97
+				,"Thread 1": 50.39
+				,"Thread 2": 49.20
+				,"Thread 3": 51.69
+				,"Thread 4": 51.23
+				,"Thread 5": 51.58
+				,"Thread 6": 51.47
+				,"Thread 7": 52.93
+				}
+			,"26":{
+				"Main Thread": 0.02
+				,"Thread 0": 50.89
+				,"Thread 1": 51.19
+				,"Thread 2": 49.03
+				,"Thread 3": 51.77
+				,"Thread 4": 51.02
+				,"Thread 5": 51.87
+				,"Thread 6": 51.26
+				,"Thread 7": 53.46
+				}
+			,"27":{
+				"Main Thread": 0.02
+				,"Thread 0": 51.59
+				,"Thread 1": 51.19
+				,"Thread 2": 49.44
+				,"Thread 3": 52.15
+				,"Thread 4": 52.21
+				,"Thread 5": 51.31
+				,"Thread 6": 52.85
+				,"Thread 7": 53.26
+				}
+			,"28":{
+				"Main Thread": 0.03
+				,"Thread 0": 50.75
+				,"Thread 1": 50.54
+				,"Thread 2": 49.55
+				,"Thread 3": 52.98
+				,"Thread 4": 52.53
+				,"Thread 5": 51.03
+				,"Thread 6": 53.21
+				,"Thread 7": 52.56
+				}
+			,"29":{
+				"Main Thread": 0.04
+				,"Thread 0": 51.63
+				,"Thread 1": 51.18
+				,"Thread 2": 48.99
+				,"Thread 3": 53.63
+				,"Thread 4": 52.23
+				,"Thread 5": 51.47
+				,"Thread 6": 53.50
+				,"Thread 7": 51.82
+				}
+			,"30":{
+				"Main Thread": 0.02
+				,"Thread 0": 52.88
+				,"Thread 1": 51.16
+				,"Thread 2": 50.25
+				,"Thread 3": 51.36
+				,"Thread 4": 51.56
+				,"Thread 5": 52.77
+				,"Thread 6": 53.45
+				,"Thread 7": 52.14
+				}
+			,"31":{
+				"Main Thread": 0.01
+				,"Thread 0": 51.28
+				,"Thread 1": 51.27
+				,"Thread 2": 49.42
+				,"Thread 3": 51.62
+				,"Thread 4": 51.35
+				,"Thread 5": 52.48
+				,"Thread 6": 52.48
+				,"Thread 7": 52.51
+				}
+			,"32":{
+				"Main Thread": 0.01
+				,"Thread 0": 50.49
+				,"Thread 1": 50.17
+				,"Thread 2": 49.51
+				,"Thread 3": 52.08
+				,"Thread 4": 51.31
+				,"Thread 5": 51.51
+				,"Thread 6": 52.14
+				,"Thread 7": 53.22
+				}
+			,"33":{
+				"Main Thread": 0.02
+				,"Thread 0": 51.52
+				,"Thread 1": 51.28
+				,"Thread 2": 48.87
+				,"Thread 3": 52.70
+				,"Thread 4": 52.11
+				,"Thread 5": 52.30
+				,"Thread 6": 52.31
+				,"Thread 7": 53.87
+				}
+			,"34":{
+				"Main Thread": 0.02
+				,"Thread 0": 51.01
+				,"Thread 1": 50.68
+				,"Thread 2": 48.03
+				,"Thread 3": 51.96
+				,"Thread 4": 52.18
+				,"Thread 5": 51.45
+				,"Thread 6": 51.40
+				,"Thread 7": 53.02
+				}
+			,"35":{
+				"Main Thread": 0.01
+				,"Thread 0": 51.42
+				,"Thread 1": 50.78
+				,"Thread 2": 48.32
+				,"Thread 3": 52.01
+				,"Thread 4": 52.45
+				,"Thread 5": 52.71
+				,"Thread 6": 50.02
+				,"Thread 7": 52.59
+				}
+			,"36":{
+				"Main Thread": 0.02
+				,"Thread 0": 50.57
+				,"Thread 1": 51.02
+				,"Thread 2": 49.79
+				,"Thread 3": 51.54
+				,"Thread 4": 51.35
+				,"Thread 5": 52.06
+				,"Thread 6": 51.71
+				,"Thread 7": 51.87
+				}
+			,"37":{
+				"Main Thread": 0.01
+				,"Thread 0": 51.02
+				,"Thread 1": 50.82
+				,"Thread 2": 50.05
+				,"Thread 3": 52.52
+				,"Thread 4": 52.47
+				,"Thread 5": 51.87
+				,"Thread 6": 52.11
+				,"Thread 7": 52.73
+				}
+			,"38":{
+				"Main Thread": 0.02
+				,"Thread 0": 49.56
+				,"Thread 1": 49.91
+				,"Thread 2": 48.32
+				,"Thread 3": 51.72
+				,"Thread 4": 50.72
+				,"Thread 5": 52.12
+				,"Thread 6": 50.75
+				,"Thread 7": 52.58
+				}
+			,"39":{
+				"Main Thread": 0.02
+				,"Thread 0": 51.67
+				,"Thread 1": 50.83
+				,"Thread 2": 49.02
+				,"Thread 3": 52.45
+				,"Thread 4": 51.31
+				,"Thread 5": 52.26
+				,"Thread 6": 52.35
+				,"Thread 7": 53.31
+				}
+			,"40":{
+				"Main Thread": 0.02
+				,"Thread 0": 51.95
+				,"Thread 1": 53.10
+				,"Thread 2": 48.89
+				,"Thread 3": 53.30
+				,"Thread 4": 52.27
+				,"Thread 5": 52.56
+				,"Thread 6": 51.54
+				,"Thread 7": 52.87
+				}
+			,"41":{
+				"Main Thread": 0.04
+				,"Thread 0": 51.44
+				,"Thread 1": 52.42
+				,"Thread 2": 49.46
+				,"Thread 3": 51.70
+				,"Thread 4": 52.16
+				,"Thread 5": 53.08
+				,"Thread 6": 50.98
+				,"Thread 7": 52.41
+				}
+			,"42":{
+				"Main Thread": 0.01
+				,"Thread 0": 51.52
+				,"Thread 1": 51.85
+				,"Thread 2": 49.65
+				,"Thread 3": 51.10
+				,"Thread 4": 50.93
+				,"Thread 5": 52.17
+				,"Thread 6": 51.35
+				,"Thread 7": 52.47
+				}
+			,"43":{
+				"Main Thread": 0.02
+				,"Thread 0": 52.13
+				,"Thread 1": 51.84
+				,"Thread 2": 48.96
+				,"Thread 3": 51.34
+				,"Thread 4": 51.62
+				,"Thread 5": 52.46
+				,"Thread 6": 53.02
+				,"Thread 7": 53.38
+				}
+			,"44":{
+				"Main Thread": 0.02
+				,"Thread 0": 50.47
+				,"Thread 1": 51.61
+				,"Thread 2": 49.27
+				,"Thread 3": 52.70
+				,"Thread 4": 51.31
+				,"Thread 5": 51.90
+				,"Thread 6": 52.31
+				,"Thread 7": 53.39
+				}
+			,"45":{
+				"Main Thread": 0.01
+				,"Thread 0": 50.11
+				,"Thread 1": 51.01
+				,"Thread 2": 49.37
+				,"Thread 3": 51.88
+				,"Thread 4": 51.80
+				,"Thread 5": 51.87
+				,"Thread 6": 51.79
+				,"Thread 7": 52.97
+				}
+			,"46":{
+				"Main Thread": 0.02
+				,"Thread 0": 50.87
+				,"Thread 1": 50.77
+				,"Thread 2": 49.26
+				,"Thread 3": 51.44
+				,"Thread 4": 51.05
+				,"Thread 5": 51.98
+				,"Thread 6": 51.18
+				,"Thread 7": 53.63
+				}
+			,"47":{
+				"Main Thread": 0.01
+				,"Thread 0": 52.54
+				,"Thread 1": 51.30
+				,"Thread 2": 49.25
+				,"Thread 3": 51.73
+				,"Thread 4": 53.00
+				,"Thread 5": 52.79
+				,"Thread 6": 52.80
+				,"Thread 7": 52.78
+				}
+			,"48":{
+				"Main Thread": 0.01
+				,"Thread 0": 51.79
+				,"Thread 1": 51.15
+				,"Thread 2": 49.68
+				,"Thread 3": 52.72
+				,"Thread 4": 51.73
+				,"Thread 5": 52.32
+				,"Thread 6": 52.94
+				,"Thread 7": 52.97
+				}
+			,"49":{
+				"Main Thread": 0.01
+				,"Thread 0": 51.24
+				,"Thread 1": 51.14
+				,"Thread 2": 50.18
+				,"Thread 3": 52.49
+				,"Thread 4": 51.88
+				,"Thread 5": 52.26
+				,"Thread 6": 53.06
+				,"Thread 7": 52.82
+				}
+			,"50":{
+				"Main Thread": 0.01
+				,"Thread 0": 51.68
+				,"Thread 1": 50.65
+				,"Thread 2": 48.66
+				,"Thread 3": 51.69
+				,"Thread 4": 51.87
+				,"Thread 5": 52.37
+				,"Thread 6": 50.97
+				,"Thread 7": 53.02
+				}
+			,"51":{
+				"Main Thread": 0.02
+				,"Thread 0": 50.64
+				,"Thread 1": 50.32
+				,"Thread 2": 48.62
+				,"Thread 3": 51.16
+				,"Thread 4": 50.84
+				,"Thread 5": 52.68
+				,"Thread 6": 51.61
+				,"Thread 7": 52.13
+				}
+			,"52":{
+				"Main Thread": 0.03
+				,"Thread 0": 50.83
+				,"Thread 1": 50.56
+				,"Thread 2": 49.42
+				,"Thread 3": 51.49
+				,"Thread 4": 51.31
+				,"Thread 5": 52.23
+				,"Thread 6": 52.73
+				,"Thread 7": 53.89
+				}
+			,"53":{
+				"Main Thread": 0.01
+				,"Thread 0": 22.48
+				,"Thread 1": 22.65
+				,"Thread 2": 21.49
+				,"Thread 3": 23.32
+				,"Thread 4": 22.46
+				,"Thread 5": 23.01
+				,"Thread 6": 23.24
+				,"Thread 7": 23.32
+				}
+			,"54":{
+				"Main Thread": 0.03
+				,"Thread 0": 50.16
+				,"Thread 1": 51.34
+				,"Thread 2": 48.79
+				,"Thread 3": 51.99
+				,"Thread 4": 51.42
+				,"Thread 5": 51.74
+				,"Thread 6": 51.14
+				,"Thread 7": 52.03
+				}
+			,"55":{
+				"Main Thread": 0.02
+				,"Thread 0": 52.22
+				,"Thread 1": 50.59
+				,"Thread 2": 48.30
+				,"Thread 3": 51.56
+				,"Thread 4": 51.79
+				,"Thread 5": 52.96
+				,"Thread 6": 53.24
+				,"Thread 7": 53.67
+				}
+			,"56":{
+				"Main Thread": 0.02
+				,"Thread 0": 51.84
+				,"Thread 1": 51.83
+				,"Thread 2": 49.40
+				,"Thread 3": 51.75
+				,"Thread 4": 51.34
+				,"Thread 5": 52.77
+				,"Thread 6": 53.16
+				,"Thread 7": 52.19
+				}
+			,"57":{
+				"Main Thread": 0.01
+				,"Thread 0": 51.22
+				,"Thread 1": 51.05
+				,"Thread 2": 49.20
+				,"Thread 3": 51.98
+				,"Thread 4": 52.26
+				,"Thread 5": 53.14
+				,"Thread 6": 50.81
+				,"Thread 7": 52.82
+				}
+			,"58":{
+				"Main Thread": 0.01
+				,"Thread 0": 0.00
+				,"Thread 1": 0.00
+				,"Thread 2": 0.00
+				,"Thread 3": 0.00
+				,"Thread 4": 0.00
+				,"Thread 5": 0.00
+				,"Thread 6": 0.00
+				,"Thread 7": 0.00
+				}
+			}
+		}
+	}

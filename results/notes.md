@@ -72,3 +72,56 @@ Memory per key: 10,000,000 keys of 14 bytes, values of 64 bytes.
 | --- | --- | --- | --- |
 | coreshard-server 0.0.1 (--threads 1) | 2,006 | 210 | n/a |
 | Redis 8.12.2 | 1,409 | 148 | 146 |
+
+## M6: the CV numbers (memtier, workload B, uniform keys)
+
+Spec M6 task 1, due 11 Jan: closed-loop throughput, 5 runs each, coreshard in both modes on 1,
+2 and 4 cores and Redis with io-threads 1 and 4. Each entry is `make bench-cv`'s F1 table, written
+by `bench/plot.py --notes` from the run named in its heading. From M6 on, every number comes from
+`bench/run_matrix.py` and is kept in `results/raw/<run-id>/`; `docs/BENCHMARKS.md` holds the full
+results.
+
+### 2026-12-25, run `20261225-142931-cv-2a07ec5`
+
+| System | Cores | Throughput (req/s, median) | Range | Scaling efficiency | Runs |
+| --- | --- | --- | --- | --- | --- |
+| coreshard sn | 1 | 529,896 | 526,383 to 534,668 | 1.00 | 5 |
+| coreshard sn | 2 | 603,714 | 591,291 to 656,094 | 0.57 | 5 |
+| coreshard sn | 4 | 861,971 | 743,407 to 928,568 | 0.41 | 5 |
+| coreshard locked | 1 | 504,939 | 499,668 to 517,683 | 1.00 | 5 |
+| coreshard locked | 2 | 888,276 | 816,982 to 902,879 | 0.88 | 5 |
+| coreshard locked | 4 | 1,252,900 | 1,116,476 to 1,385,597 | 0.62 | 5 |
+| Redis 8.12.2, io-threads = cores | 1 | 838,065 | 812,591 to 872,597 | 1.00 | 5 |
+| Redis 8.12.2, io-threads = cores | 4 | 894,233 | 783,391 to 902,969 | 0.27 | 5 |
+
+coreshard sn, 4 cores, workload B (the F1 headline): 861,971 requests/s median over 5 runs, coefficient of variation 8.9% (5% or more: too noisy, see the method's caveats).
+
+### 2026-12-25, run `20261225-160955-cv-d36f454`
+
+| System | Cores | Throughput (req/s, median) | Range | Scaling efficiency | Runs |
+| --- | --- | --- | --- | --- | --- |
+| coreshard sn | 1 | 1,012,802 | 933,295 to 1,094,712 | 1.00 | 5 |
+| coreshard sn | 2 | 1,060,368 | 915,785 to 1,204,967 | 0.52 | 5 |
+| coreshard sn | 4 | 1,256,588 | 1,024,406 to 1,355,919 | 0.31 | 5 |
+| coreshard locked | 1 | 983,398 | 825,209 to 1,070,812 | 1.00 | 5 |
+| coreshard locked | 2 | 1,526,486 | 1,283,175 to 1,636,230 | 0.78 | 5 |
+| coreshard locked | 4 | 2,071,527 | 1,835,088 to 2,754,750 | 0.53 | 5 |
+| Redis 8.12.2, io-threads = cores | 1 | 1,419,114 | 1,267,373 to 1,485,055 | 1.00 | 5 |
+| Redis 8.12.2, io-threads = cores | 4 | 1,431,421 | 1,101,366 to 1,481,329 | 0.25 | 5 |
+
+coreshard sn, 4 cores, workload B (the F1 headline): 1,256,588 requests/s median over 5 runs, coefficient of variation 11.8% (5% or more: too noisy, see the method's caveats).
+
+### 2026-12-25, run `20261225-201515-cv-64dd989`
+
+| System | Cores | Throughput (req/s, median) | Range | Scaling efficiency | Runs |
+| --- | --- | --- | --- | --- | --- |
+| coreshard sn | 1 | 598,397 | 595,991 to 602,098 | 1.00 | 5 |
+| coreshard sn | 2 | 662,344 | 655,840 to 667,368 | 0.55 | 5 |
+| coreshard sn | 4 | 789,993 | 764,265 to 808,543 | 0.33 | 5 |
+| coreshard locked | 1 | 569,178 | 561,965 to 581,319 | 1.00 | 5 |
+| coreshard locked | 2 | 1,042,126 | 822,986 to 1,060,697 | 0.92 | 5 |
+| coreshard locked | 4 | 1,436,451 | 1,379,398 to 1,473,773 | 0.63 | 5 |
+| Redis 8.12.2, io-threads = cores | 1 | 778,593 | 775,523 to 798,672 | 1.00 | 5 |
+| Redis 8.12.2, io-threads = cores | 4 | 805,226 | 801,706 to 810,203 | 0.26 | 5 |
+
+coreshard sn, 4 cores, workload B (the F1 headline): 789,993 requests/s median over 5 runs, coefficient of variation 2.1% (under 5%: repeatable).

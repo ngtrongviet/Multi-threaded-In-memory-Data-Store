@@ -1,0 +1,424 @@
+{
+  "profile": "cv",
+  "command": "/home/vietnguyentrong/code/Multi-threaded-In-memory-Data-Store/.venv/bin/python3 bench/run_matrix.py --profile cv",
+  "started": "2026-12-25T05:09:55+00:00",
+  "settings": {
+    "seed": 20260108,
+    "timing": {
+      "warmup_s": 10,
+      "measure_s": 60,
+      "repeats": 5,
+      "drain_s": 5
+    },
+    "limits": {
+      "client_cpu": 0.9,
+      "send_lag_p99_us": 1000
+    },
+    "data": {
+      "keys": 1000000,
+      "first_key": 1,
+      "key_prefix": "key:",
+      "value_size": 64
+    },
+    "server_cpus": {
+      "1": [
+        2
+      ],
+      "2": [
+        2,
+        3
+      ],
+      "4": [
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    "client_cpus": [
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13
+    ],
+    "groups": {
+      "F1": [
+        "coreshard-sn.c1.B.uniform.memtier.p16.t8x32",
+        "coreshard-sn.c2.B.uniform.memtier.p16.t8x32",
+        "coreshard-sn.c4.B.uniform.memtier.p16.t8x32",
+        "coreshard-locked.c1.B.uniform.memtier.p16.t8x32",
+        "coreshard-locked.c2.B.uniform.memtier.p16.t8x32",
+        "coreshard-locked.c4.B.uniform.memtier.p16.t8x32",
+        "redis.c1.B.uniform.memtier.p16.t8x32",
+        "redis.c4.B.uniform.memtier.p16.t8x32"
+      ]
+    },
+    "systems": {
+      "coreshard-sn": {
+        "kind": "coreshard",
+        "mode": "sn",
+        "label": "coreshard sn"
+      },
+      "coreshard-locked": {
+        "kind": "coreshard",
+        "mode": "locked",
+        "label": "coreshard locked"
+      },
+      "redis": {
+        "kind": "redis",
+        "label": "Redis, io-threads = cores",
+        "note": "Redis is Redis with io-threads set to the core count (1: classic single-threaded)"
+      },
+      "redis-n": {
+        "kind": "redis-n",
+        "label": "N \u00d7 Redis (client-side sharding)",
+        "note": "N \u00d7 Redis is one single-threaded Redis per core, each serving its own range of keys"
+      }
+    },
+    "workloads": {
+      "A": {
+        "description": "50% GET, 50% SET",
+        "get": 50,
+        "set": 50
+      },
+      "B": {
+        "description": "95% GET, 5% SET",
+        "get": 95,
+        "set": 5
+      },
+      "C": {
+        "description": "100% GET",
+        "get": 100
+      },
+      "M": {
+        "description": "MGET of 10 keys",
+        "mget": 100,
+        "mget_keys": 10
+      }
+    },
+    "distributions": {
+      "uniform": {
+        "theta": 0
+      },
+      "zipf-0.9": {
+        "theta": 0.9
+      },
+      "zipf-0.99": {
+        "theta": 0.99
+      }
+    }
+  },
+  "points": [
+    {
+      "system": "coreshard-sn",
+      "cores": 1,
+      "tool": "memtier",
+      "workload": "B",
+      "distribution": "uniform",
+      "pipeline": 16,
+      "threads": 8,
+      "connections": 32,
+      "load": null,
+      "rate": null,
+      "peak": null,
+      "id": "coreshard-sn.c1.B.uniform.memtier.p16.t8x32"
+    },
+    {
+      "system": "coreshard-sn",
+      "cores": 2,
+      "tool": "memtier",
+      "workload": "B",
+      "distribution": "uniform",
+      "pipeline": 16,
+      "threads": 8,
+      "connections": 32,
+      "load": null,
+      "rate": null,
+      "peak": null,
+      "id": "coreshard-sn.c2.B.uniform.memtier.p16.t8x32"
+    },
+    {
+      "system": "coreshard-sn",
+      "cores": 4,
+      "tool": "memtier",
+      "workload": "B",
+      "distribution": "uniform",
+      "pipeline": 16,
+      "threads": 8,
+      "connections": 32,
+      "load": null,
+      "rate": null,
+      "peak": null,
+      "id": "coreshard-sn.c4.B.uniform.memtier.p16.t8x32"
+    },
+    {
+      "system": "coreshard-locked",
+      "cores": 1,
+      "tool": "memtier",
+      "workload": "B",
+      "distribution": "uniform",
+      "pipeline": 16,
+      "threads": 8,
+      "connections": 32,
+      "load": null,
+      "rate": null,
+      "peak": null,
+      "id": "coreshard-locked.c1.B.uniform.memtier.p16.t8x32"
+    },
+    {
+      "system": "coreshard-locked",
+      "cores": 2,
+      "tool": "memtier",
+      "workload": "B",
+      "distribution": "uniform",
+      "pipeline": 16,
+      "threads": 8,
+      "connections": 32,
+      "load": null,
+      "rate": null,
+      "peak": null,
+      "id": "coreshard-locked.c2.B.uniform.memtier.p16.t8x32"
+    },
+    {
+      "system": "coreshard-locked",
+      "cores": 4,
+      "tool": "memtier",
+      "workload": "B",
+      "distribution": "uniform",
+      "pipeline": 16,
+      "threads": 8,
+      "connections": 32,
+      "load": null,
+      "rate": null,
+      "peak": null,
+      "id": "coreshard-locked.c4.B.uniform.memtier.p16.t8x32"
+    },
+    {
+      "system": "redis",
+      "cores": 1,
+      "tool": "memtier",
+      "workload": "B",
+      "distribution": "uniform",
+      "pipeline": 16,
+      "threads": 8,
+      "connections": 32,
+      "load": null,
+      "rate": null,
+      "peak": null,
+      "id": "redis.c1.B.uniform.memtier.p16.t8x32"
+    },
+    {
+      "system": "redis",
+      "cores": 4,
+      "tool": "memtier",
+      "workload": "B",
+      "distribution": "uniform",
+      "pipeline": 16,
+      "threads": 8,
+      "connections": 32,
+      "load": null,
+      "rate": null,
+      "peak": null,
+      "id": "redis.c4.B.uniform.memtier.p16.t8x32"
+    }
+  ],
+  "order": [
+    [
+      "coreshard-locked.c4.B.uniform.memtier.p16.t8x32",
+      4
+    ],
+    [
+      "coreshard-locked.c4.B.uniform.memtier.p16.t8x32",
+      1
+    ],
+    [
+      "coreshard-locked.c1.B.uniform.memtier.p16.t8x32",
+      5
+    ],
+    [
+      "coreshard-sn.c4.B.uniform.memtier.p16.t8x32",
+      4
+    ],
+    [
+      "coreshard-locked.c2.B.uniform.memtier.p16.t8x32",
+      2
+    ],
+    [
+      "redis.c4.B.uniform.memtier.p16.t8x32",
+      1
+    ],
+    [
+      "coreshard-sn.c4.B.uniform.memtier.p16.t8x32",
+      5
+    ],
+    [
+      "coreshard-locked.c2.B.uniform.memtier.p16.t8x32",
+      1
+    ],
+    [
+      "coreshard-sn.c2.B.uniform.memtier.p16.t8x32",
+      4
+    ],
+    [
+      "redis.c4.B.uniform.memtier.p16.t8x32",
+      3
+    ],
+    [
+      "coreshard-sn.c2.B.uniform.memtier.p16.t8x32",
+      1
+    ],
+    [
+      "coreshard-sn.c4.B.uniform.memtier.p16.t8x32",
+      3
+    ],
+    [
+      "redis.c1.B.uniform.memtier.p16.t8x32",
+      4
+    ],
+    [
+      "coreshard-locked.c2.B.uniform.memtier.p16.t8x32",
+      4
+    ],
+    [
+      "coreshard-sn.c2.B.uniform.memtier.p16.t8x32",
+      5
+    ],
+    [
+      "coreshard-locked.c1.B.uniform.memtier.p16.t8x32",
+      2
+    ],
+    [
+      "redis.c4.B.uniform.memtier.p16.t8x32",
+      5
+    ],
+    [
+      "coreshard-sn.c2.B.uniform.memtier.p16.t8x32",
+      2
+    ],
+    [
+      "coreshard-sn.c1.B.uniform.memtier.p16.t8x32",
+      3
+    ],
+    [
+      "redis.c1.B.uniform.memtier.p16.t8x32",
+      3
+    ],
+    [
+      "coreshard-sn.c4.B.uniform.memtier.p16.t8x32",
+      1
+    ],
+    [
+      "redis.c1.B.uniform.memtier.p16.t8x32",
+      2
+    ],
+    [
+      "coreshard-sn.c4.B.uniform.memtier.p16.t8x32",
+      2
+    ],
+    [
+      "coreshard-locked.c1.B.uniform.memtier.p16.t8x32",
+      4
+    ],
+    [
+      "redis.c4.B.uniform.memtier.p16.t8x32",
+      2
+    ],
+    [
+      "redis.c4.B.uniform.memtier.p16.t8x32",
+      4
+    ],
+    [
+      "coreshard-locked.c2.B.uniform.memtier.p16.t8x32",
+      5
+    ],
+    [
+      "coreshard-sn.c1.B.uniform.memtier.p16.t8x32",
+      5
+    ],
+    [
+      "coreshard-locked.c2.B.uniform.memtier.p16.t8x32",
+      3
+    ],
+    [
+      "coreshard-sn.c1.B.uniform.memtier.p16.t8x32",
+      2
+    ],
+    [
+      "coreshard-sn.c2.B.uniform.memtier.p16.t8x32",
+      3
+    ],
+    [
+      "coreshard-sn.c1.B.uniform.memtier.p16.t8x32",
+      1
+    ],
+    [
+      "redis.c1.B.uniform.memtier.p16.t8x32",
+      1
+    ],
+    [
+      "coreshard-locked.c4.B.uniform.memtier.p16.t8x32",
+      3
+    ],
+    [
+      "coreshard-locked.c1.B.uniform.memtier.p16.t8x32",
+      3
+    ],
+    [
+      "redis.c1.B.uniform.memtier.p16.t8x32",
+      5
+    ],
+    [
+      "coreshard-sn.c1.B.uniform.memtier.p16.t8x32",
+      4
+    ],
+    [
+      "coreshard-locked.c4.B.uniform.memtier.p16.t8x32",
+      5
+    ],
+    [
+      "coreshard-locked.c1.B.uniform.memtier.p16.t8x32",
+      1
+    ],
+    [
+      "coreshard-locked.c4.B.uniform.memtier.p16.t8x32",
+      2
+    ]
+  ],
+  "environment": {
+    "versions": {
+      "coreshard-server": "coreshard-server 0.0.1 (RelWithDebInfo, GNU 13.3.0)",
+      "coreshard-loadgen": "coreshard-loadgen 0.0.1 (RelWithDebInfo, GNU 13.3.0)",
+      "redis-server": "Redis server v=8.12.2 sha=00000000:1 malloc=jemalloc-5.3.0 bits=64 build=45cb64290a692cbf",
+      "memtier_benchmark": "memtier_benchmark v=2.6.2 sha=00000000:0 bits=64 libevent=2.1.12-stable openssl=OpenSSL 3.0.13 30 Jan 2024 prometheus=yes",
+      "python": "3.12.3",
+      "pyyaml": "6.0.3"
+    },
+    "uname": "Linux nguyentrongviet 6.18.58.1-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Tue Oct 27 00:24:11 UTC 2026 x86_64 x86_64",
+    "nproc": 14,
+    "usable_cpus": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13
+    ],
+    "lscpu": "Architecture:                            x86_64\nCPU op-mode(s):                          32-bit, 64-bit\nAddress sizes:                           42 bits physical, 48 bits virtual\nByte Order:                              Little Endian\nCPU(s):                                  14\nOn-line CPU(s) list:                     0-13\nVendor ID:                               GenuineIntel\nModel name:                              Intel(R) Core(TM) Ultra 5 225H\nCPU family:                              6\nModel:                                   197\nThread(s) per core:                      1\nCore(s) per socket:                      14\nSocket(s):                               1\nStepping:                                2\nBogoMIPS:                                7372.79\nFlags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm constant_tsc rep_good nopl xtopology tsc_reliable nonstop_tsc cpuid tsc_known_freq pni pclmulqdq vmx ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch ssbd ibrs ibpb stibp ibrs_enhanced tpr_shadow ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid rdseed adx smap clflushopt clwb sha_ni xsaveopt xsavec xgetbv1 xsaves avx_vnni vnmi umip waitpkg gfni vaes vpclmulqdq rdpid movdiri movdir64b fsrm md_clear serialize ibt flush_l1d arch_capabilities\nVirtualization:                          VT-x\nHypervisor vendor:                       Microsoft\nVirtualization type:                     full\nL1d cache:                               672 KiB (14 instances)\nL1i cache:                               896 KiB (14 instances)\nL2 cache:                                42 MiB (14 instances)\nL3 cache:                                18 MiB (1 instance)\nNUMA node(s):                            1\nNUMA node0 CPU(s):                       0-13\nVulnerability Gather data sampling:      Not affected\nVulnerability Ghostwrite:                Not affected\nVulnerability Indirect target selection: Not affected\nVulnerability Itlb multihit:             Not affected\nVulnerability L1tf:                      Not affected\nVulnerability Mds:                       Not affected\nVulnerability Meltdown:                  Not affected\nVulnerability Mmio stale data:           Not affected\nVulnerability Old microcode:             Not affected\nVulnerability Reg file data sampling:    Not affected\nVulnerability Retbleed:                  Mitigation; Enhanced IBRS\nVulnerability Spec rstack overflow:      Not affected\nVulnerability Spec store bypass:         Mitigation; Speculative Store Bypass disabled via prctl\nVulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization\nVulnerability Spectre v2:                Mitigation; Enhanced / Automatic IBRS; IBPB conditional; PBRSB-eIBRS SW sequence; BHI BHI_DIS_S\nVulnerability Srbds:                     Not affected\nVulnerability Tsa:                       Not affected\nVulnerability Tsx async abort:           Not affected\nVulnerability Vmscape:                   Not affected",
+    "git_sha": "d36f4543d58257fc35205ca8cadf90ea06ee417d",
+    "git_dirty": false
+  },
+  "finished": "2026-12-25T05:58:17+00:00",
+  "invalid_repetitions": 0
+}

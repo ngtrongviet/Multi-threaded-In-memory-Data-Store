@@ -8,6 +8,10 @@
 // omission, as in wrk2. Send lag (actual minus intended send time, not counting waits for a full
 // pipeline) measures the generator itself: a run whose p99 lag exceeds 1 ms is invalid.
 //
+// Every request is also timed from its actual send, the clock that memtier uses. That number is
+// for the low-load cross-check with memtier only (spec M6 task 4): it leaves out the send lag and
+// any wait for a full pipeline, which hides queueing just as a closed loop does.
+//
 // Closed loop (rate 0): every connection keeps `pipeline` requests in flight, like memtier. For
 // cross-checks only: closed-loop latency hides queueing, so it is never reported as latency.
 //
@@ -48,6 +52,7 @@ struct Limits {
 
 struct Result {
   Histogram latency;            // ns; measured requests only
+  Histogram latency_from_send;  // ns; the same requests, timed from the send: cross-checks only
   Histogram send_lag;           // ns; measured requests only, open loop
   std::uint64_t scheduled = 0;  // measured requests: due in the window (open), sent in it (closed)
   std::uint64_t completed = 0;  // ... whose reply arrived

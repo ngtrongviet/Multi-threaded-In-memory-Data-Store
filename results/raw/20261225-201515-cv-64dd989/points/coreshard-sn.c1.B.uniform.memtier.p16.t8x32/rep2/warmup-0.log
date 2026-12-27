@@ -1,0 +1,24 @@
+Writing results to stdout
+[RUN #1] Preparing benchmark client...
+[RUN #1] Launching threads now...
+[RUN #1 10%,   1 secs]  8 threads  4 conns:      674576 ops,  674114 (avg:  674114) ops/sec, 64.96MB/sec (avg: 64.96MB/sec),  0.75 (avg:  0.75) msec latency[RUN #1 20%,   2 secs]  8 threads  4 conns:     1318144 ops,  643421 (avg:  658771) ops/sec, 62.00MB/sec (avg: 63.48MB/sec),  0.79 (avg:  0.77) msec latency[RUN #1 30%,   3 secs]  8 threads  4 conns:     1947694 ops,  629415 (avg:  648987) ops/sec, 60.65MB/sec (avg: 62.53MB/sec),  0.81 (avg:  0.78) msec latency[RUN #1 40%,   4 secs]  8 threads  4 conns:     2571456 ops,  623614 (avg:  642645) ops/sec, 60.09MB/sec (avg: 61.92MB/sec),  0.81 (avg:  0.79) msec latency[RUN #1 50%,   5 secs]  8 threads  4 conns:     3179392 ops,  607815 (avg:  635679) ops/sec, 58.57MB/sec (avg: 61.25MB/sec),  0.83 (avg:  0.80) msec latency[RUN #1 60%,   6 secs]  8 threads  4 conns:     3870544 ops,  690977 (avg:  644895) ops/sec, 66.58MB/sec (avg: 62.14MB/sec),  0.73 (avg:  0.79) msec latency[RUN #1 70%,   7 secs]  8 threads  4 conns:     4523248 ops,  652489 (avg:  645980) ops/sec, 62.87MB/sec (avg: 62.25MB/sec),  0.78 (avg:  0.78) msec latency[RUN #1 80%,   8 secs]  8 threads  4 conns:     5145792 ops,  622362 (avg:  643028) ops/sec, 59.97MB/sec (avg: 61.96MB/sec),  0.81 (avg:  0.79) msec latency[RUN #1 90%,   9 secs]  8 threads  4 conns:     5753344 ops,  607425 (avg:  639072) ops/sec, 58.53MB/sec (avg: 61.58MB/sec),  0.83 (avg:  0.79) msec latency[RUN #1 100%,  10 secs]  0 threads  4 conns:     6352000 ops,  607425 (avg:  635167) ops/sec, 58.53MB/sec (avg: 61.20MB/sec),  0.83 (avg:  0.80) msec latency
+
+
+CPU Utilization Summary
+  Total CPU time:   16.175s  (user 10.452s, sys 5.723s)
+  Wall time:        10.001s
+  Cores used:       1.617   (avg 20.2% across 8 worker threads)
+  Peak utilization: 171.2%
+8         Threads
+4         Connections per thread
+10        Seconds
+
+
+ALL STATS
+============================================================================================================================================
+Type         Ops/sec     Hits/sec   Misses/sec    Avg. Latency     p50 Latency     p90 Latency     p99 Latency   p99.9 Latency       KB/sec 
+--------------------------------------------------------------------------------------------------------------------------------------------
+Sets        31759.57          ---          ---         0.79869         0.72700         1.26300         1.62300         1.95900      3281.05 
+Gets       603407.78    603407.78         0.00         0.79866         0.72700         1.26300         1.62300         1.95900     59391.39 
+Waits           0.00          ---          ---             ---             ---             ---             ---             ---          --- 
+Totals     635167.35    603407.78         0.00         0.79866         0.72700         1.26300         1.62300         1.95900     62672.44 

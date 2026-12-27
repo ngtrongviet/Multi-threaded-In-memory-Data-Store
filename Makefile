@@ -6,13 +6,14 @@
 #   make bench-quick           a 2-minute sanity check against bench/quick_baseline.json
 #   make bench-quick-baseline  the same, saving its numbers as the new baseline
 #   make bench-cv              the CV numbers (spec M6 task 1), about 50 minutes
+#   make bench-validate        coreshard-loadgen against memtier at low load, about 15 minutes
 #   make bench-all             every figure and table from scratch, about 5.5 hours
 #   make figures               the figures and tables again, from the newest full run
 
 # The repository's virtual environment when there is one (spec §9 step 5), else python3.
 PYTHON ?= $(if $(wildcard .venv/bin/python3),.venv/bin/python3,python3)
 
-.PHONY: build test bench-quick bench-quick-baseline bench-cv bench-all figures
+.PHONY: build test bench-quick bench-quick-baseline bench-cv bench-validate bench-all figures
 
 build:
 	cmake --preset release
@@ -30,6 +31,10 @@ bench-quick-baseline: build
 bench-cv: build
 	$(PYTHON) bench/run_matrix.py --profile cv
 	$(PYTHON) bench/plot.py --latest cv --out build/bench-cv --no-docs --notes
+
+bench-validate: build
+	$(PYTHON) bench/run_matrix.py --profile validate
+	$(PYTHON) bench/plot.py --latest validate --out build/bench-validate --no-docs
 
 bench-all: build
 	$(PYTHON) bench/run_matrix.py --profile all
