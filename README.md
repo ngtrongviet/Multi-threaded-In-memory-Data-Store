@@ -143,7 +143,7 @@ like numbers, wrong argument counts), to Redis 8.12.2 and to coreshard, and comp
 CI runs all of this on every pull request and every push to `main`.
 
 <!-- generated:readme-tests -->
-_`make release-check` writes this summary of the checks before a release._
+Before v1.0, `make release-check` (run `20261229-012853-release-2167894`): 2,000,000 random commands sent to coreshard and to Redis 8.12.2 with no reply differing, 1,000,000 in each mode on 4 threads; the RESP parser fuzzed for 10 minutes (2,493,643 runs) with no crash; the stress suite and a SIGTERM during load, in both modes, all clean. Bugs found so far: 3, each logged in [`docs/TESTING.md`](docs/TESTING.md) with its minimised repro, cause and fix.
 <!-- /generated:readme-tests -->
 
 [`docs/TESTING.md`](docs/TESTING.md) has every layer, how to run it, and the bugs log.

@@ -1,0 +1,88 @@
+{
+  "run": "20261229-012853-release-2167894",
+  "commit": "2167894d280951cf024b40d77e4f927552dc9c8c",
+  "dirty": false,
+  "quick": false,
+  "passed": true,
+  "checks": [
+    {
+      "name": "Stress",
+      "passed": true,
+      "seconds": 15.341979930002708,
+      "detail": "lost updates (64 connections, 1M operations) in both modes; sn's invariants; both again with rings of 8 messages",
+      "data": {
+        "runs": 5
+      }
+    },
+    {
+      "name": "Shutdown under load",
+      "passed": true,
+      "seconds": 8.498834030993748,
+      "detail": "SIGTERM during load from 16 connections, locked and sn on 4 threads, release and asan builds: exit 0 within 2 to 164 ms, no sanitizer report",
+      "data": {
+        "shutdowns": [
+          {
+            "build": "release",
+            "mode": "locked",
+            "ok": true,
+            "line": "locked: server exit code 0 after SIGTERM, 0 sanitizer report lines, 2 ms after 6,282,752 bytes of replies"
+          },
+          {
+            "build": "release",
+            "mode": "sn",
+            "ok": true,
+            "line": "sn: server exit code 0 after SIGTERM, 0 sanitizer report lines, 8 ms after 5,621,248 bytes of replies"
+          },
+          {
+            "build": "asan",
+            "mode": "locked",
+            "ok": true,
+            "line": "locked: server exit code 0 after SIGTERM, 0 sanitizer report lines, 34 ms after 6,087,168 bytes of replies"
+          },
+          {
+            "build": "asan",
+            "mode": "sn",
+            "ok": true,
+            "line": "sn: server exit code 0 after SIGTERM, 0 sanitizer report lines, 164 ms after 4,551,952 bytes of replies"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Difftest",
+      "passed": true,
+      "seconds": 48.00994613900548,
+      "detail": "1,000,000 commands in locked mode and 1,000,000 in sn mode (4 threads each) against Redis 8.12.2, over one connection: 0 mismatches",
+      "data": {
+        "commands": {
+          "locked": 1000000,
+          "sn": 1000000
+        },
+        "oracle": "Redis server v=8.12.2 sha=00000000:1 malloc=jemalloc-5.3.0 bits=64 build=45cb64290a692cbf"
+      }
+    },
+    {
+      "name": "Fuzz",
+      "passed": true,
+      "seconds": 580.7814435600012,
+      "detail": "10 minutes: 2,493,643 runs (4,149/s), 647 new inputs, peak RSS 505 MB: no crash, leak or timeout",
+      "data": {
+        "seconds": 600,
+        "exit_code": 0,
+        "number_of_executed_units": 2493643,
+        "average_exec_per_sec": 4149,
+        "new_units_added": 647,
+        "slowest_unit_time_sec": 0,
+        "peak_rss_mb": 505,
+        "cov": 306,
+        "ft": 1619,
+        "corpus": 193
+      }
+    }
+  ],
+  "versions": {
+    "coreshard-server": "coreshard-server 0.0.1 (RelWithDebInfo, GNU 13.3.0)",
+    "redis-server": "Redis server v=8.12.2 sha=00000000:1 malloc=jemalloc-5.3.0 bits=64 build=45cb64290a692cbf",
+    "python": "Python 3.12.3"
+  }
+}

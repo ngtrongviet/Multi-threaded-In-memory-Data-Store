@@ -220,7 +220,14 @@ below and the README's testing summary are written from them. A failed check fai
 minutes, writing only to `build/release-check/`; `--only` runs some of the checks.
 
 <!-- generated:release-checks -->
-_`make release-check` writes this table._
+Run `20261229-012853-release-2167894` (`make release-check` on commit `2167894`): every check passed.
+
+| Check | Result | What ran |
+| --- | --- | --- |
+| Stress | passed | lost updates (64 connections, 1M operations) in both modes; sn's invariants; both again with rings of 8 messages |
+| Shutdown under load | passed | SIGTERM during load from 16 connections, locked and sn on 4 threads, release and asan builds: exit 0 within 2 to 164 ms, no sanitizer report |
+| Difftest | passed | 1,000,000 commands in locked mode and 1,000,000 in sn mode (4 threads each) against Redis 8.12.2, over one connection: 0 mismatches |
+| Fuzz | passed | 10 minutes: 2,493,643 runs (4,149/s), 647 new inputs, peak RSS 505 MB: no crash, leak or timeout |
 <!-- /generated:release-checks -->
 
 ## Bugs found

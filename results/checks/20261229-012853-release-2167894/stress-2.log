@@ -1,0 +1,10 @@
+server:  coreshard-server 0.0.1 (RelWithDebInfo, GNU 13.3.0) --mode=sn --threads 4
+load:    64 connections, 1,000,000 operations, 100 counters, 8 worker processes, seed 0
+done:    1,000,000 operations in 1.9 s (522,118/s)
+  ok    every operation got a reply
+  ok    the counters sum to 401,145; 401,145 INCRs succeeded
+  ok    0 error or wrongly typed replies
+  ok    0 INCR replies went down
+  ok    32,165 of 80,080 MGETs saw part of an MSET (allowed in sn mode: MSET isn't atomic across shards)
+  ok    server exit code 0 after SIGTERM, 0 sanitizer report lines
+PASS
