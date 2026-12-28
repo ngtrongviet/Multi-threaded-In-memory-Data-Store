@@ -18,6 +18,7 @@ deterministic. Every layer runs in CI from the milestone that introduced it.
 | Stress | `tests/stress`: lost updates (64 connections, 1M operations) in both modes; sn mode's invariants; both again with rings of 8 | No lost update or error reply; no torn MSET in locked mode; replies in order; read-your-writes; no leak after a disconnect storm; no hang with tiny rings; under TSan, no race | CI: release, asan and tsan |
 | Benchmark smoke | `bench/micro/dict_bench` (Google Benchmark); `bench/run_matrix.py --profile smoke`, then `bench/plot.py`; `tests/bench` (unittest) | The micro-benchmarks build, pass clang-tidy and run, for all three tables; the benchmark pipeline runs end to end from a clean checkout; `bench/profiling.py` reads folded stacks and strace's table right, and `bench/optimisations.py` applies the keep rule right | CI: release, at 1,000 keys; the smoke profile with coreshard-loadgen standing in for memtier |
 | Performance regression | `make bench-quick` against `bench/quick_baseline.json` | No silent slowdown over 10% (spec §7) | Locally, before merging a performance change |
+| Release checks | `make release-check` (`tests/release/release_check.py`): stress, SIGTERM under load, the 1M-command difftest in both modes, 10 minutes of fuzzing | Spec §7's list before a release, in one command with one record | Locally, before a release (below); `tests/release` checks its parsing in CI |
 
 ```bash
 cmake --workflow --preset asan                                  # unit tests (also debug, release, tsan)
@@ -36,6 +37,7 @@ python3 tests/stress/invariants.py --queue-capacity 8           # back-pressure:
 build/release/bench/micro/dict_bench                            # Dict vs std and absl tables
 python3 bench/memory_per_key.py                                 # 10M keys: coreshard vs Redis
 ./build/fuzz/fuzz/resp_parser_fuzz /tmp/fuzz-new fuzz/corpus -max_total_time=600
+make release-check                                              # all of spec §7's, ~20 minutes
 ```
 
 ## The differential test
@@ -199,6 +201,27 @@ python3 bench/run_matrix.py --profile smoke --out /tmp/runs    # the pipeline, a
 make bench-quick                                               # 2 minutes; needs memtier
 make bench-validate                                            # 15 minutes; needs memtier
 ```
+
+## Before a release
+
+`make release-check` (about 20 minutes) runs spec §7's checks in one go: on the release build,
+and on the asan and fuzz builds, which it builds first. Each check's command and output go to
+`results/checks/<run-id>/`, with a `summary.json` of the results and versions, and the table
+below and the README's testing summary are written from them. A failed check fails the command.
+
+| Check | What runs | Passes when |
+| --- | --- | --- |
+| Stress | CI's five stress runs: lost updates in both modes, sn's invariants, and both again with rings of 8 messages | each run ends with `PASS` |
+| Shutdown under load | SIGTERM while 16 connections pipeline SETs and GETs, in both modes on 4 threads, with the release and the asan build | exit code 0 within 10 s, the shutdown line printed, no sanitizer report (under asan, LeakSanitizer checks the exit) |
+| Difftest | 1,000,000 commands in each mode (seeds 0–199, 5,000 each, one connection) against Redis, on 4 threads | 0 mismatches; a mismatch's minimised repro goes to `tests/diff/repros/` |
+| Fuzz | the RESP parser for 10 minutes from the committed corpus; new inputs go to `build/release-check/`, so the corpus doesn't change | no crash, leak or failed property, and no input slower than 10 s |
+
+`python3 tests/release/release_check.py --quick` rehearses every check at a small size in about 2
+minutes, writing only to `build/release-check/`; `--only` runs some of the checks.
+
+<!-- generated:release-checks -->
+_`make release-check` writes this table._
+<!-- /generated:release-checks -->
 
 ## Bugs found
 

@@ -50,6 +50,7 @@ from matplotlib.ticker import FuncFormatter, LogLocator, MaxNLocator  # noqa: E4
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DOCS = REPO_ROOT / "docs/BENCHMARKS.md"
 OPTIMISATIONS = REPO_ROOT / "docs/OPTIMISATIONS.md"
+README = REPO_ROOT / "README.md"
 NOTES = REPO_ROOT / "results/notes.md"
 
 # One colour and one marker per system, in every figure (the categorical palette's first four
@@ -938,6 +939,83 @@ def table_runs(run: Run) -> str:
 
 
 # ---------------------------------------------------------------------------------------------
+# README.md's results (spec §10): the headline and one row per system, from F1's and F2's points.
+
+
+def readme_blocks(run: Run) -> dict[str, str]:
+    """The README's headline sentence and its table: each system's peak throughput at F1's
+    headline configuration, and its p99 at 70% of its own peak, as F2 measured it."""
+    headline = {"workload": "B", "distribution": "uniform", "pipeline": 16}
+    cores = top_cores(run, lambda p: all(p[k] == v for k, v in headline.items()))
+    rows = []
+    for system in STYLE:
+        name = "redis" if system == "redis-n" and cores == 1 else system
+        peak = run.find(system=name, cores=cores, **headline)
+        if not (peak and peak[1].n):
+            continue
+        at_70 = next(
+            (
+                run.summaries[pid]
+                for pid, p in run.points.items()
+                if p["system"] == system and p["load"] and abs(p["load"] - 0.7) < 1e-9
+            ),
+            None,
+        )
+        rows.append((system, peak[1], at_70 if at_70 and "p99" in at_70.latency else None))
+    if not rows:
+        none = "_No headline runs in this run._"
+        return {"readme-headline": none, "readme-results": none}
+    rows.sort(key=lambda row: -row[1].median)
+    version = re.search(
+        r"v=(\d+\.\d+\.\d+)", run.manifest["environment"]["versions"].get("redis-server", "")
+    )
+    short = dict(SHORT)
+    short["redis"] = f"Redis{' ' + version.group(1) if version else ''} with I/O threads"
+    data = run.manifest["settings"]["data"]
+    top_system, top, _ = rows[0]
+    redis = next((s for name, s, _ in rows if name == "redis"), None)
+    versus = (
+        f", {top.median / redis.median:.2f} times {short['redis']} ({si(redis.median)})"
+        if redis and top_system != "redis"
+        else ""
+    )
+    others = [
+        f"{short[name]} {si(s.median)}"
+        for name, s, _ in rows[1:]
+        if not (name == "redis" and versus)
+    ]
+    sentence = (
+        f"With {cores} server cores on workload B (95% GET, 5% SET over {si(data['keys'])} keys), "
+        f"{short[top_system]} serves {si(top.median)} requests/s{versus}"
+        + (f"; {', '.join(others)}" if others else "")
+        + f" (medians of {top.n} runs, run `{run.path.name}`)."
+    )
+    lines = [
+        "| System | Peak throughput (req/s) | p99 at 70% load | 70% load (req/s) |",
+        "| --- | ---: | ---: | ---: |",
+    ]
+    for name, s, at_70 in rows:
+        if at_70 is None:
+            lines.append(f"| {run.label(name)} | {s.median:,.0f} | - | - |")
+        else:
+            lines.append(
+                f"| {run.label(name)} | {s.median:,.0f} | {duration_us(at_70.latency['p99'][0])} | "
+                f"{at_70.offered or 0:,.0f} |"
+            )
+    latency_cores = max((p["cores"] for p in run.points.values() if p["load"]), default=cores)
+    caption = (
+        f"Run `{run.path.name}`. Peak: memtier, closed loop, pipeline depth 16, {cores} server "
+        f"cores, workload B over {si(data['keys'])} uniformly chosen keys, the median of each "
+        f"system's runs (F1). p99: coreshard-loadgen, open loop at depth 1 on {latency_cores} "
+        "server cores, at 70% of each system's own closed-loop peak at depth 1, timed from each "
+        "request's intended send (F2)."
+    )
+    if any(at_70 is None for _, _, at_70 in rows):
+        caption += " A dash: no latency runs; F2 compares the other systems."
+    return {"readme-headline": sentence, "readme-results": "\n".join(lines) + "\n\n" + caption}
+
+
+# ---------------------------------------------------------------------------------------------
 # F6: the flame graph of a profile run (bench/profiling.py).
 
 
@@ -1117,6 +1195,14 @@ def main() -> int:
             f"updated {DOCS.relative_to(REPO_ROOT)}"
             + (f" (no block for {', '.join(missing)})" if missing else "")
         )
+        if README.exists():
+            text = README.read_text()
+            for name, body in readme_blocks(run).items():
+                text, found = replace_block(text, name, body)
+                if not found:
+                    print(f"README.md has no block for {name}")
+            README.write_text(text)
+            print("updated README.md")
         if optimisation_blocks and OPTIMISATIONS.exists():
             text = OPTIMISATIONS.read_text()
             for name, body in optimisation_blocks.items():
