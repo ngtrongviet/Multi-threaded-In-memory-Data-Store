@@ -30,6 +30,7 @@ import argparse
 import json
 import re
 import select
+import shutil
 import socket
 import subprocess
 import sys
@@ -75,8 +76,9 @@ QUICK = Size(seeds="0-9", commands=1000, fuzz_seconds=30, load_seconds=1.0)
 
 
 def logged(command: list[str], log: Path, timeout: float | None = None) -> tuple[int, str]:
-    """Runs `command` from the repository root with its output in `log`; the exit code and the
-    output. A command that runs out of time counts as failed."""
+    """Runs `command` from the repository root with its output in `log` (its folder is created if
+    need be); the exit code and the output. A command that runs out of time counts as failed."""
+    log.parent.mkdir(parents=True, exist_ok=True)
     with log.open("w") as out:
         try:
             code = subprocess.run(
@@ -261,8 +263,9 @@ def fuzz_stats(output: str) -> dict[str, int]:
 
 
 def check_fuzz(build_dir: Path, seconds: int, logs: Path) -> Check:
-    scratch = SCRATCH / "corpus-new"
-    scratch.mkdir(parents=True, exist_ok=True)
+    scratch = SCRATCH / "corpus-new"  # emptied first, so that every run starts from fuzz/corpus
+    shutil.rmtree(scratch, ignore_errors=True)
+    scratch.mkdir(parents=True)
     command = [
         str(build_dir / "fuzz/resp_parser_fuzz"),
         str(scratch),
@@ -370,7 +373,6 @@ def main() -> int:
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     run_id = f"{stamp}-release-{commit}"
     out = (SCRATCH / run_id) if args.quick else (REPO_ROOT / "results/checks" / run_id)
-    out.mkdir(parents=True)
     wanted = set(args.only or ["stress", "shutdown", "difftest", "fuzz"])
 
     release = REPO_ROOT / "build/release/coreshard-server"
@@ -379,6 +381,7 @@ def main() -> int:
     print(f"release checks: run {run_id}{' (quick)' if args.quick else ''}", flush=True)
     asan = build("asan") / "coreshard-server" if "shutdown" in wanted else None
     fuzz_dir = build("fuzz") if "fuzz" in wanted else None
+    out.mkdir(parents=True)  # after the builds: a build that fails leaves no empty run folder
 
     checks: list[Check] = []
     steps = [

@@ -9,6 +9,7 @@ Python's standard library is enough.
 from __future__ import annotations
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -70,6 +71,15 @@ def passing() -> list[rc.Check]:
             {"seconds": 600, "number_of_executed_units": 2_430_540},
         ),
     ]
+
+
+class LoggedTest(unittest.TestCase):
+    def test_creates_the_logs_folder(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "not" / "there" / "yet.log"
+            code, output = rc.logged([sys.executable, "-c", "print('hello')"], log)
+            self.assertEqual((code, output), (0, "hello\n"))
+            self.assertEqual(log.read_text(), "hello\n")
 
 
 class ParsingTest(unittest.TestCase):
