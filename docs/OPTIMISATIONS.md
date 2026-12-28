@@ -180,5 +180,13 @@ rounds it, and each of its 5 runs beats each of coreshard sn's, so the gain is l
 spread of either; and neither number is worse by the same test.
 
 <!-- generated:optimisations -->
-No measurements yet: `make bench-opt` runs them and `bench/optimisations.py` writes them here.
+Run `20261228-100758-opt-f4125ee`, 5 runs of each, in one shuffled session. Throughput: memtier, pipeline depth 16, the headline configuration. p99: coreshard-loadgen at 64,318 requests/s, 70% of coreshard sn's peak at depth 1 (91,884 requests/s), for every row. Medians, with the lowest and highest run. coreshard sn's runs spread over 4.4% of their median in throughput and 27.2% in p99.
+
+| Change | Throughput (req/s) | Δ | p99 (µs) | Δ | Server CPU per request | Kept? |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| none: coreshard sn as it is | 777,287 (756,837–791,348) |  | 2,077 (1,895–2,460) |  | 4.67 µs | baseline |
+| wake-up suppression | 798,810 (733,322–838,066) | +2.8% | 1,883 (1,772–946,864) | −9.3% | 4.55 µs | no: within the spread |
+| stop at a short read | 761,793 (757,165–801,326) | −2.0% | 1,910 (1,775–312,214) | −8.0% | 4.65 µs | no: within the spread |
+| mimalloc (LD_PRELOAD) | 748,498 (746,485–760,590) | −3.7% | 2,025 (1,913–2,331) | −2.5% | 4.87 µs | no: within the spread |
+| prefetching forwarded keys | 812,352 (771,445–816,080) | +4.5% | 1,909 (1,822–2,922) | −8.1% | 4.40 µs | no: within the spread |
 <!-- /generated:optimisations -->
