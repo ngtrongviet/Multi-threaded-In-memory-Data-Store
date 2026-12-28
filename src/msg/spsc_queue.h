@@ -70,20 +70,6 @@ class SpscQueue {
 
   [[nodiscard]] std::size_t capacity() const noexcept { return mask_ + 1; }
 
-  // Wake-up suppression's handshake (msg/mailbox.h, M7) needs one seq_cst operation on each side.
-  //
-  // Producer only, after its pushes: a seq_cst read-modify-write that rewrites the tail with its
-  // own value. try_push's release stores are outside the single total order of seq_cst
-  // operations; this puts every push so far into it, after the pushes and before whatever
-  // seq_cst operation this thread does next.
-  void publish_seq_cst() noexcept { tail_.fetch_add(0, std::memory_order_seq_cst); }
-
-  // Consumer only: true if nothing waits, read from the producer's counter with a seq_cst load
-  // (not from the cached copy that try_pop keeps).
-  [[nodiscard]] bool empty_seq_cst() const noexcept {
-    return head_.load(std::memory_order_relaxed) == tail_.load(std::memory_order_seq_cst);
-  }
-
  private:
   static std::size_t check(std::size_t capacity) {
     if (capacity < 2 || (capacity & (capacity - 1)) != 0) {

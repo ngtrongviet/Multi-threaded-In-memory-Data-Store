@@ -37,21 +37,13 @@ def add_server_options(parser: argparse.ArgumentParser, mode: str, threads: int)
         type=int,
         help="sn mode: passed to the server; 8 is the spec's back-pressure test",
     )
-    parser.add_argument(
-        "--server-arg",
-        action="append",
-        default=[],
-        metavar="ARG",
-        help="another argument for the server, e.g. --server-arg=--suppress-wakeups (with '=', "
-        "since the value starts with a dash); repeat it for more",
-    )
 
 
 def server_args(args: argparse.Namespace) -> list[str]:
     extra = [f"--mode={args.mode}", "--threads", str(args.threads)]
     if args.queue_capacity is not None:
         extra += ["--queue-capacity", str(args.queue_capacity)]
-    return extra + list(args.server_arg)
+    return extra
 
 
 def binary(args: argparse.Namespace) -> Path:

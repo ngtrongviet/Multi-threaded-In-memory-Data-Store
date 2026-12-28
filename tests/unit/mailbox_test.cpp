@@ -61,28 +61,6 @@ TEST(Mailbox, HasARingForEveryOrderedPairOfShards) {
   EXPECT_EQ(Mailbox(1, 8).shards(), 1U) << "one shard: no rings, but an eventfd all the same";
 }
 
-// Wake-up suppression's shard side (M7): announce, then look in every ring into the shard.
-TEST(Mailbox, PrepareToSleepAnnouncesAndRefusesWhileAMessageWaits) {
-  Mailbox mailbox(3, 8);
-  EXPECT_FALSE(mailbox.sleeping(1)) << "shards start awake";
-  EXPECT_TRUE(mailbox.prepare_to_sleep(1)) << "nothing waits for shard 1";
-  EXPECT_TRUE(mailbox.sleeping(1));
-  EXPECT_FALSE(mailbox.sleeping(0));
-  mailbox.woke_up(1);
-  EXPECT_FALSE(mailbox.sleeping(1));
-
-  ASSERT_TRUE(mailbox.ring(2, 1).try_push(response("late")));
-  EXPECT_FALSE(mailbox.inbound_empty(1));
-  EXPECT_TRUE(mailbox.inbound_empty(0)) << "only shard 1's rings hold it";
-  EXPECT_TRUE(mailbox.inbound_empty(2)) << "ring(2, 1) is into shard 1, not out of shard 2's";
-  EXPECT_FALSE(mailbox.prepare_to_sleep(1)) << "a message arrived: don't block";
-  EXPECT_TRUE(mailbox.sleeping(1)) << "announced all the same; woke_up() withdraws it";
-  mailbox.woke_up(1);
-  EXPECT_EQ(pop_reply(mailbox.ring(2, 1)), "late");
-  EXPECT_TRUE(mailbox.prepare_to_sleep(1));
-  EXPECT_TRUE(Mailbox(1, 8).prepare_to_sleep(0)) << "one shard has no rings to look in";
-}
-
 TEST(Mailbox, NotifyMakesOnlyThatShardsEventfdReadableUntilCleared) {
   Mailbox mailbox(3, 8);
   mailbox.notify(1);
@@ -111,30 +89,6 @@ TEST(Outbox, SendsAtOnceButWakesOncePerFlush) {
 // Invariant 2 needs each pair's messages in order, and invariant 5 says nobody waits for a full
 // ring: what doesn't fit waits in the outbox, and later messages queue behind it even when the
 // ring has room again.
-// Wake-up suppression's producer side (M7): publish, then write the eventfd only of a shard that
-// said it is about to sleep.
-TEST(Outbox, WithSuppressionWakesOnlyShardsThatSleep) {
-  Mailbox mailbox(3, 8);
-  Outbox outbox(0, mailbox, 10'000, /*suppress_wakeups=*/true);
-  outbox.send(1, response("to an awake shard"));
-  outbox.flush();
-  EXPECT_FALSE(readable(mailbox.wake_fd(1))) << "awake: it looks in its rings every iteration";
-  ASSERT_TRUE(mailbox.prepare_to_sleep(2));
-  outbox.send(2, response("to a sleeping shard"));
-  outbox.flush();
-  EXPECT_TRUE(readable(mailbox.wake_fd(2)));
-  mailbox.clear(2);
-  outbox.flush();
-  EXPECT_FALSE(readable(mailbox.wake_fd(2))) << "nothing new since the last flush";
-  EXPECT_EQ(pop_reply(mailbox.ring(0, 1)), "to an awake shard");
-  EXPECT_EQ(pop_reply(mailbox.ring(0, 2)), "to a sleeping shard");
-
-  Outbox plain(1, mailbox, 10'000);  // without suppression: every destination, awake or not
-  plain.send(0, response("x"));
-  plain.flush();
-  EXPECT_TRUE(readable(mailbox.wake_fd(0)));
-}
-
 TEST(Outbox, KeepsOrderThroughAFullRing) {
   Mailbox mailbox(2, 2);
   Outbox outbox(0, mailbox, 10'000);

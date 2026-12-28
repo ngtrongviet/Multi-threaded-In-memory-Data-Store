@@ -10,13 +10,12 @@
 #   make bench-all             every figure and table from scratch, about 5.5 hours
 #   make figures               the figures and tables again, from the newest full run
 #   make profile               F6, the flame graph, and system calls per request, about 3 minutes
-#   make bench-opt             M7's candidate optimisations against coreshard sn, about 75 minutes
 
 # The repository's virtual environment when there is one (spec §9 step 5), else python3.
 PYTHON ?= $(if $(wildcard .venv/bin/python3),.venv/bin/python3,python3)
 
 .PHONY: build test bench-quick bench-quick-baseline bench-cv bench-validate bench-all figures \
-	profile bench-opt
+	profile
 
 build:
 	cmake --preset release
@@ -49,7 +48,3 @@ figures:
 profile: build
 	$(PYTHON) bench/profiling.py
 	$(PYTHON) bench/plot.py --latest all
-
-bench-opt: build
-	$(PYTHON) bench/run_matrix.py --profile opt
-	$(PYTHON) bench/optimisations.py

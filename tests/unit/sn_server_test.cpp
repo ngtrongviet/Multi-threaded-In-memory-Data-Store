@@ -289,67 +289,6 @@ TEST(SnServer, ClientsThatLeaveMidStreamDontDisturbTheOthers) {
   expect_same({replies}, run_streams(kReference, {stream}));
 }
 
-// M7's candidate optimisations (docs/OPTIMISATIONS.md) change how shards wake each other, drain
-// their rings and read their sockets, never what they reply. Each one, and all three at once,
-// must still give locked mode's replies byte for byte, with tiny rings and early pauses as well.
-struct Candidate {
-  const char* name;
-  coreshard::server::ShardTuning tuning;
-  bool stop_at_short_read;
-};
-
-ServerConfig with(const Candidate& candidate, ServerConfig config) {
-  config.tuning = candidate.tuning;
-  config.limits.stop_at_short_read = candidate.stop_at_short_read;
-  return config;
-}
-
-class SnCandidateTest : public ::testing::TestWithParam<Candidate> {};
-
-INSTANTIATE_TEST_SUITE_P(
-    Optimisations, SnCandidateTest,
-    ::testing::Values(Candidate{"SuppressWakeups", {.suppress_wakeups = true}, false},
-                      Candidate{"Prefetch", {.prefetch = true}, false},
-                      Candidate{"StopAtShortRead", {}, true},
-                      Candidate{"AllThree", {.suppress_wakeups = true, .prefetch = true}, true}),
-    [](const auto& info) { return std::string(info.param.name); });
-
-TEST_P(SnCandidateTest, OneStreamGetsLockedModesRepliesByteForByte) {
-  const std::vector<std::string> streams{workload(7, "", 3000, /*whole_keyspace=*/true)};
-  expect_same(run_streams(with(GetParam(), sharded(4)), streams), run_streams(kReference, streams));
-}
-
-TEST_P(SnCandidateTest, ConcurrentStreamsEachGetLockedModesReplies) {
-  std::vector<std::string> streams;
-  for (std::uint32_t i = 0; i < 8; ++i) {
-    streams.push_back(workload(500 + i, "o" + std::to_string(i) + ":", 2000, false));
-  }
-  expect_same(run_streams(with(GetParam(), sharded(4)), streams), run_streams(kReference, streams));
-}
-
-// Rings of 2 are shorter than --prefetch's batches of 8, and a drain's budget is one ring's worth.
-TEST_P(SnCandidateTest, TinyRingsAndEarlyPausesStillGiveEveryReply) {
-  std::vector<std::string> streams;
-  for (std::uint32_t i = 0; i < 8; ++i) {
-    streams.push_back(workload(600 + i, "p" + std::to_string(i) + ":", 3000, false));
-  }
-  ServerConfig config = with(GetParam(), sharded(4));
-  config.queue_capacity = 2;
-  config.overflow_limit = 4;
-  expect_same(run_streams(config, streams), run_streams(kReference, streams));
-}
-
-// --stop-at-short-read applies to locked mode as well.
-TEST(LockedServer, StopAtShortReadKeepsEveryReply) {
-  std::vector<std::string> streams;
-  for (std::uint32_t i = 0; i < 8; ++i) {
-    streams.push_back(workload(700 + i, "l" + std::to_string(i) + ":", 2000, false));
-  }
-  ServerConfig config{.mode = Mode::kLocked, .port = 0, .threads = 4};
-  config.limits.stop_at_short_read = true;
-  expect_same(run_streams(config, streams), run_streams(kReference, streams));
-}
-
 TEST(SnServer, RefusesMoreShardsThanItHasRingsFor) {
   const coreshard::cmd::CommandTable table = coreshard::cmd::make_command_table();
   EXPECT_THROW(Server(table, sharded(coreshard::server::kMaxShards + 1)), std::invalid_argument);

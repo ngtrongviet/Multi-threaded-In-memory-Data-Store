@@ -31,16 +31,6 @@ limits:             # a repetition that breaks one is invalid and runs again (sp
 systems:  # label: in legends ("Redis" gains its version); note: what a figure's note says of it
   coreshard-sn: {kind: coreshard, mode: sn, label: "coreshard sn"}
   coreshard-locked: {kind: coreshard, mode: locked, label: "coreshard locked"}
-  # M7's candidate optimisations (docs/OPTIMISATIONS.md): coreshard sn with one change each.
-  # args: added to the server's command line; env: set for the server alone (env after taskset).
-  sn-wakeups: {kind: coreshard, mode: sn, args: [--suppress-wakeups], label: "wake-up suppression"}
-  sn-short-reads: {kind: coreshard, mode: sn, args: [--stop-at-short-read], label: "stop at a short read"}
-  sn-mimalloc:
-    kind: coreshard
-    mode: sn
-    env: {LD_PRELOAD: libmimalloc.so.2}  # Ubuntu's libmimalloc2.0; any version suffix will do
-    label: "mimalloc (LD_PRELOAD)"
-  sn-prefetch: {kind: coreshard, mode: sn, args: [--prefetch], label: "prefetching forwarded keys"}
   redis:
     kind: redis
     label: "Redis, io-threads = cores"
@@ -94,22 +84,6 @@ groups:
     pipeline: 1
     rate: 1000
     client: {threads: 1, connections: 4}
-  opt-throughput:  # M7: each candidate alone against coreshard sn, F1's headline configuration
-    tool: memtier
-    systems: [coreshard-sn, sn-wakeups, sn-short-reads, sn-mimalloc, sn-prefetch]
-    cores: [4]
-    workloads: [B]
-    distributions: [uniform]
-    pipeline: 16
-  opt-latency:  # M7: p99 at 70% of coreshard sn's peak: the same offered load for every candidate
-    tool: loadgen
-    systems: [coreshard-sn, sn-wakeups, sn-short-reads, sn-mimalloc, sn-prefetch]
-    cores: [4]
-    workloads: [B]
-    distributions: [uniform]
-    pipeline: 1
-    peak: {tool: memtier, pipeline: 1, system: coreshard-sn}
-    loads: [0.7]
   micro:  # F4 and F5, once each: dict_bench's growth to 10M keys and bench/memory_per_key.py
     dict_bench: {filter: "Growth"}  # pinned to the smallest server's CPU (2)
     memory_per_key: {keys: 10000000}
@@ -123,8 +97,6 @@ profiles:
     cores: {coreshard-sn: [1, 2, 4], coreshard-locked: [1, 2, 4], redis: [1, 4]}
   validate:  # make bench-validate: the validate group alone, about 15 minutes
     groups: [validate]
-  opt:    # make bench-opt: M7's candidates, each alone against coreshard sn; about 75 minutes
-    groups: [opt-throughput, opt-latency]
   quick:  # make bench-quick: a 2-minute sanity check, compared with bench/quick_baseline.json
     groups: [F1, F2]
     systems: [coreshard-sn]

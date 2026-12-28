@@ -78,11 +78,6 @@ class Dict {
 
   // Removes `key`. True if it was there.
   bool erase(std::string_view key) noexcept;
-  // Hints for a lookup to come of a key with this hash_key() (M7's --prefetch): ask the memory
-  // for its bucket now; once that has had time to arrive, for the first entry of the bucket's
-  // chain. They read only what a lookup reads and change nothing, the rehash included.
-  void prefetch_bucket(std::uint64_t hash) const noexcept;
-  void prefetch_entry(std::uint64_t hash) const noexcept;
   // Removes an entry that find() or insert_or_assign() returned, without comparing keys again.
   void erase(Entry& entry) noexcept;
 

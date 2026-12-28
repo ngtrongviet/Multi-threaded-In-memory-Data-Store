@@ -9,13 +9,13 @@ deterministic. Every layer runs in CI from the milestone that introduced it.
 
 | Layer | Tool | What it proves | When it runs |
 | --- | --- | --- | --- |
-| Unit | GoogleTest | Buffer, RESP parser and writer, store, every command, connection, event loop; the striped store and the server under real threads; sn mode's rings, routing and reply slots, and its servers byte for byte against locked mode; Dict against a model over 5M operations, and expiry with a FakeClock; the load generator's statistics, reply scanner and engine; M7's candidate optimisations against locked mode's replies, and wake-up suppression's handshake under stress | Every build; CI on every preset |
-| Integration | pytest + redis-py against a real server process | Real sockets, pipelining, a 10 MB value, 500 connections, client compatibility, keys expiring unread; every difftest repro as a regression case; the load generator against the server | CI: release and asan, in both modes with 1, 2 and 4 threads, and with M7's candidate optimisations on |
+| Unit | GoogleTest | Buffer, RESP parser and writer, store, every command, connection, event loop; the striped store and the server under real threads; sn mode's rings, routing and reply slots, and its servers byte for byte against locked mode; Dict against a model over 5M operations, and expiry with a FakeClock; the load generator's statistics, reply scanner and engine | Every build; CI on every preset |
+| Integration | pytest + redis-py against a real server process | Real sockets, pipelining, a 10 MB value, 500 connections, client compatibility, keys expiring unread; every difftest repro as a regression case; the load generator against the server | CI: release and asan, in both modes with 1, 2 and 4 threads |
 | Differential | `tests/diff` against Redis 8.12.2 | The same replies as Redis for random streams, on one connection and on 16 | CI: 20 seeds × 5,000 commands and 16 × 5,000 at once, in both modes with 1, 2 and 4 threads; locally 1M commands per milestone |
 | Fuzz | libFuzzer + ASan | The RESP parser never crashes or misreads arbitrary bytes | CI: 60 s; locally 10 minutes per milestone |
 | Memory and UB | ASan + UBSan (+ LSan) | No leaks, use-after-free or undefined behaviour in any test | CI: asan job, with planted canaries |
 | Races | TSan | No data races | CI: tsan job, with a planted canary |
-| Stress | `tests/stress`: lost updates (64 connections, 1M operations) in both modes; sn mode's invariants; both again with rings of 8, and with M7's candidate optimisations on | No lost update or error reply; no torn MSET in locked mode; replies in order; read-your-writes; no leak after a disconnect storm; no hang with tiny rings; under TSan, no race | CI: release, asan and tsan |
+| Stress | `tests/stress`: lost updates (64 connections, 1M operations) in both modes; sn mode's invariants; both again with rings of 8 | No lost update or error reply; no torn MSET in locked mode; replies in order; read-your-writes; no leak after a disconnect storm; no hang with tiny rings; under TSan, no race | CI: release, asan and tsan |
 | Benchmark smoke | `bench/micro/dict_bench` (Google Benchmark); `bench/run_matrix.py --profile smoke`, then `bench/plot.py`; `tests/bench` (unittest) | The micro-benchmarks build, pass clang-tidy and run, for all three tables; the benchmark pipeline runs end to end from a clean checkout; `bench/profiling.py` reads folded stacks and strace's table right, and `bench/optimisations.py` applies the keep rule right | CI: release, at 1,000 keys; the smoke profile with coreshard-loadgen standing in for memtier |
 | Performance regression | `make bench-quick` against `bench/quick_baseline.json` | No silent slowdown over 10% (spec §7) | Locally, before merging a performance change |
 
@@ -198,40 +198,6 @@ pytest tests/integration/test_loadgen.py -q                    # against build/r
 python3 bench/run_matrix.py --profile smoke --out /tmp/runs    # the pipeline, as in CI
 make bench-quick                                               # 2 minutes; needs memtier
 make bench-validate                                            # 15 minutes; needs memtier
-```
-
-## Candidate optimisations (M7)
-
-Each of M7's candidates (docs/OPTIMISATIONS.md) is an option that changes how shards wake each
-other, drain their rings or read their sockets, never what they reply.
-
-- **Byte for byte against locked mode:** `Optimisations/SnCandidateTest` runs `SnServerTest`'s
-  command streams on 4 shards with each option alone and with all three, on one connection and
-  on eight, and again with rings of 2 and a pause after 4 waiting messages: shorter than
-  `--prefetch`'s batches of 8, so a batch spans ring refills and the drain's budget.
-  `LockedServer.StopAtShortReadKeepsEveryReply` does the same for locked mode.
-- **Wake-up suppression's handshake:** `WakeSuppression.NoWakeUpIsLostUnderStress` sends bursts
-  from 3 producers through `Outbox` to a consumer that announces its sleep and polls its eventfd
-  with a 1 s timeout; a poll that times out with a message waiting is a lost wake-up, and there
-  must be none, with every message in order. It checks that the consumer really slept between
-  bursts (thousands of times; at least 100 are required), else the handshake would go untested.
-  `TheTestSeesAShardThatSleepsWithoutAnnouncing` is its positive control: without the
-  announcement, wake-ups must be lost. In CI the test runs under every preset, TSan's included.
-- **The pieces:** `Mailbox.PrepareToSleepAnnouncesAndRefusesWhileAMessageWaits`,
-  `Outbox.WithSuppressionWakesOnlyShardsThatSleep`, `Dict.PrefetchHintsChangeNothingEvenMidRehash`
-  and the option parser's tests.
-- **Every suite with the options on:** CI runs the integration tests once more in sn mode on 4
-  shards with all three options, and in locked mode on 4 threads with `--stop-at-short-read`;
-  and the stress tests in sn mode with all three, with normal rings and with rings of 8, under
-  release, asan and tsan.
-
-```bash
-CORESHARD_SERVER_ARGS="--mode=sn --threads 4 --suppress-wakeups --prefetch --stop-at-short-read" \
-  .venv/bin/pytest tests/integration -q
-python3 tests/stress/invariants.py --server-arg=--suppress-wakeups --server-arg=--prefetch \
-  --server-arg=--stop-at-short-read                            # '=' as the value starts with -
-ctest --preset tsan -R 'WakeSuppression|SnCandidate'           # under TSan
-make bench-opt                                                 # the measurements, 75 minutes
 ```
 
 ## Bugs found

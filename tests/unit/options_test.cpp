@@ -71,30 +71,6 @@ TEST(ParseOptions, ReadsShardedModeAndItsQueueCapacity) {
   EXPECT_EQ(std::get<Options>(defaults.result).queue_capacity, 4096U);
 }
 
-// M7's candidate optimisations: each off unless asked for, and the startup line names those on.
-TEST(ParseOptions, ReadsTheOptimisationFlagsOffByDefault) {
-  const Outcome defaults = ParseArgs({"--mode=sn"});
-  ASSERT_TRUE(std::holds_alternative<Options>(defaults.result)) << defaults.err;
-  const auto& off = std::get<Options>(defaults.result);
-  EXPECT_FALSE(off.suppress_wakeups);
-  EXPECT_FALSE(off.prefetch);
-  EXPECT_FALSE(off.stop_at_short_read);
-  EXPECT_EQ(optimisations(off), "");
-
-  const Outcome o =
-      ParseArgs({"--mode=sn", "--prefetch", "--stop-at-short-read", "--suppress-wakeups"});
-  ASSERT_TRUE(std::holds_alternative<Options>(o.result)) << o.err;
-  const auto& on = std::get<Options>(o.result);
-  EXPECT_TRUE(on.suppress_wakeups);
-  EXPECT_TRUE(on.prefetch);
-  EXPECT_TRUE(on.stop_at_short_read);
-  EXPECT_EQ(optimisations(on), "suppress-wakeups,prefetch,stop-at-short-read");
-
-  const Outcome locked = ParseArgs({"--stop-at-short-read"});  // the one for both modes
-  ASSERT_TRUE(std::holds_alternative<Options>(locked.result)) << locked.err;
-  EXPECT_EQ(optimisations(std::get<Options>(locked.result)), "stop-at-short-read");
-}
-
 TEST(ParseOptions, AllowsManyThreadsInLockedModeOnly) {
   EXPECT_TRUE(std::holds_alternative<Options>(ParseArgs({"--threads", "65"}).result));
   EXPECT_TRUE(std::holds_alternative<Options>(ParseArgs({"--mode=sn", "--threads", "64"}).result));
@@ -141,10 +117,7 @@ INSTANTIATE_TEST_SUITE_P(
         Refused{{"--mode=sn", "--queue-capacity", "1"}, "--queue-capacity"},
         Refused{{"--mode=sn", "--queue-capacity", "131072"}, "--queue-capacity"},
         Refused{{"--mode=sn", "--queue-capacity", "8x"}, "--queue-capacity"},
-        Refused{{"--queue-capacity", "8"}, "--queue-capacity"},  // locked mode
-        Refused{{"--suppress-wakeups"}, "--suppress-wakeups"},   // locked mode
-        Refused{{"--mode=locked", "--prefetch"}, "--prefetch"},
-        Refused{{"--mode=sn", "--prefetch=maybe"}, "--prefetch"}));
+        Refused{{"--queue-capacity", "8"}, "--queue-capacity"}));  // locked mode
 
 TEST(ParseOptions, ReadsPortAsSeparateArgument) {
   const Outcome o = ParseArgs({"--port", "6380"});
@@ -214,8 +187,7 @@ TEST(ParseOptions, HelpExitsZeroAndDocumentsPortWithItsDefault) {
 
 TEST(ParseOptions, HelpDocumentsTheThreadingOptions) {
   const Outcome o = ParseArgs({"--help"});
-  for (const char* option : {"--mode", "--threads", "--cpus", "locked", "sn", "--queue-capacity",
-                             "--suppress-wakeups", "--prefetch", "--stop-at-short-read"}) {
+  for (const char* option : {"--mode", "--threads", "--cpus", "locked", "sn", "--queue-capacity"}) {
     EXPECT_NE(o.out.find(option), std::string::npos) << option << " in:\n" << o.out;
   }
 }

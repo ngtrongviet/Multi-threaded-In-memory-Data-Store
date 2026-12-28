@@ -180,24 +180,6 @@ Dict::Buckets Dict::allocate(std::size_t count) {
   return Buckets(static_cast<Bucket*>(memory));
 }
 
-void Dict::prefetch_bucket(std::uint64_t hash) const noexcept {
-  for (const Table& table : tables_) {
-    if (table.size != 0) {
-      __builtin_prefetch(&table.buckets[hash & (table.size - 1)]);  // the Bucket bucket() reads
-    }
-  }
-}
-
-void Dict::prefetch_entry(std::uint64_t hash) const noexcept {
-  for (const Table& table : tables_) {
-    if (table.size != 0) {
-      if (const Entry* const first = table.bucket(hash); first != nullptr) {
-        __builtin_prefetch(first);
-      }
-    }
-  }
-}
-
 Entry* Dict::lookup(std::uint64_t hash, std::string_view key) const noexcept {
   // ht[0] first, then ht[1], which is empty unless a rehash is under way. A bucket of ht[0] that
   // has already moved is empty, so looking in it costs one load.

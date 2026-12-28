@@ -5,11 +5,13 @@
     python3 bench/optimisations.py results/raw/<run-id>
     python3 bench/optimisations.py --no-docs           # print it; leave docs/OPTIMISATIONS.md
 
-bench/matrix.yaml's profile `opt` measures coreshard sn and each candidate in one shuffled
-session, 5 runs of each: closed-loop throughput with memtier at pipeline depth 16 (group
-opt-throughput, F1's headline configuration), and coreshard-loadgen's p99 at 70% of coreshard
-sn's peak at depth 1 (group opt-latency), the same offered load for every candidate. This
-script writes the table into docs/OPTIMISATIONS.md's generated block "optimisations".
+`make bench-opt` (at the tag m7-candidates, where the candidates and bench/matrix.yaml's
+profile `opt` still exist) measured coreshard sn and each candidate in one shuffled session, 5
+runs of each: closed-loop throughput with memtier at pipeline depth 16 (group opt-throughput,
+F1's headline configuration), and coreshard-loadgen's p99 at 70% of coreshard sn's peak at
+depth 1 (group opt-latency), the same offered load for every candidate. This script reads only
+the run's raw data, so it works on any commit, and writes the table into
+docs/OPTIMISATIONS.md's generated block "optimisations".
 
 The rule for keeping a change (spec M7: "keep a change only if it beats the run-to-run spread by
 more than 5%"): one of the two numbers improves by more than 5%, and every one of the change's

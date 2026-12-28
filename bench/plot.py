@@ -995,6 +995,7 @@ def figure_f6(profile_dir: Path, out: Path) -> str:
         "0.5",
         "--countname",
         "ns",  # stackcollapse-perf.pl sums cpu-clock's sample periods: nanoseconds
+        "--hash",  # colours from the function names, not random: the same SVG every time
     ]
     # flamegraph.pl reads the stacks themselves: a GzipFile's fileno() is the compressed file's.
     drawn = subprocess.run(

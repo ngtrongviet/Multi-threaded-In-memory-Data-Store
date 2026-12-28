@@ -31,9 +31,6 @@ struct Request {
   // outlives every shard and is never written after startup, so all threads may read it.
   const cmd::CommandSpec* command = nullptr;
   std::vector<std::string> args;  // copies: the origin's input buffer is not the executor's to read
-  // With --prefetch (M7): hash_key() of a single-key command's key, so the executing shard can
-  // ask for its bucket before it reads the Request's arguments; 0 otherwise. Only ever a hint.
-  std::uint64_t key_hash = 0;
 };
 
 struct Response {

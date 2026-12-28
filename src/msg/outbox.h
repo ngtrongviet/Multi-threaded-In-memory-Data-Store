@@ -17,10 +17,8 @@ namespace coreshard::msg {
 class Outbox {
  public:
   // The outbox of shard `self`. Its overflow is backlogged when one destination's list holds more
-  // than `overflow_limit` messages (spec: 10,000). With `suppress_wakeups` (M7, msg/mailbox.h),
-  // flush() writes a destination's eventfd only if that shard is about to sleep.
-  Outbox(std::size_t self, Mailbox& mailbox, std::size_t overflow_limit,
-         bool suppress_wakeups = false);
+  // than `overflow_limit` messages (spec: 10,000).
+  Outbox(std::size_t self, Mailbox& mailbox, std::size_t overflow_limit);
 
   // Queues `message` for shard `dst` (not self). Order per destination is kept: once anything for
   // dst is waiting in overflow, later messages for dst wait behind it, even if the ring has room
@@ -28,8 +26,7 @@ class Outbox {
   void send(std::size_t dst, Message message);
 
   // End of a loop iteration: moves waiting messages onto rings while they have room, then writes
-  // the eventfd of every destination that received something since the last flush, once each
-  // (with suppress_wakeups: of each such destination that is sleeping).
+  // the eventfd of every destination that received something since the last flush, once each.
   void flush();
 
   // True while any destination's overflow is non-empty: the loop must poll, not sleep, until the
@@ -46,7 +43,6 @@ class Outbox {
   Mailbox& mailbox_;
   std::size_t self_;
   std::size_t overflow_limit_;
-  bool suppress_wakeups_;
   std::vector<std::deque<Message>> overflow_;  // by destination
   std::vector<char> notify_;                   // by destination: pushed to since the last flush
   std::size_t waiting_ = 0;                    // messages across all overflow lists

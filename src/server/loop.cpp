@@ -157,10 +157,7 @@ void EventLoop::run(std::stop_token stop) {
   const std::stop_callback on_stop(std::move(stop), [this]() noexcept { request_stop(); });
   while (!stop_requested()) {
     if (!dispatcher_.busy()) {
-      // Sleep until something happens or the next timer is due. With --suppress-wakeups, other
-      // shards are told first (msg/mailbox.h); if a message arrived meanwhile, poll instead.
-      const bool may_sleep = timer_timeout_ms_ == 0 || dispatcher_.prepare_to_sleep();
-      run_once(may_sleep ? timer_timeout_ms_ : 0);
+      run_once(timer_timeout_ms_);  // sleep until something happens or the next timer is due
       continue;
     }
     // Messages wait for room in another shard's ring, or more arrived than one iteration takes.
@@ -183,7 +180,6 @@ void EventLoop::run_once(int timeout_ms) {
   std::array<epoll_event, kMaxEventsPerWait> events;  // epoll_wait fills the first `ready`
   const int ready =
       ::epoll_wait(epoll_.get(), events.data(), static_cast<int>(events.size()), timeout_ms);
-  dispatcher_.woke_up();  // --suppress-wakeups: awake again, so others needn't write the eventfd
   if (ready < 0) {
     if (errno == EINTR) {
       return;  // e.g. the process was stopped and resumed (Ctrl-Z, then fg)

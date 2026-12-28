@@ -5,7 +5,6 @@
 #include <exception>
 #include <iostream>
 #include <span>
-#include <string>
 #include <variant>
 
 #include "cmd/table.h"
@@ -33,10 +32,7 @@ int main(int argc, char** argv) {
                                   .port = options.port,
                                   .threads = options.threads,
                                   .cpus = options.cpus,
-                                  .queue_capacity = options.queue_capacity,
-                                  .tuning = {.suppress_wakeups = options.suppress_wakeups,
-                                             .prefetch = options.prefetch},
-                                  .limits = {.stop_at_short_read = options.stop_at_short_read}});
+                                  .queue_capacity = options.queue_capacity});
     server.start();
 
     // Flushed at once: a script that starts the server waits for the first line, which keeps its
@@ -56,10 +52,6 @@ int main(int argc, char** argv) {
     }
     for (std::size_t i = 0; i < options.cpus.size(); ++i) {
       std::cout << (i == 0 ? "" : ",") << options.cpus[i];
-    }
-    // Only when some are on, so the line keeps its M4 form for the code measured before M7.
-    if (const std::string names = server::optimisations(options); !names.empty()) {
-      std::cout << " optimisations=" << names;
     }
     std::cout << '\n' << std::flush;
 

@@ -163,26 +163,6 @@ TEST(DictModel, MatchesAnUnorderedMapOverMillionsOfRandomOperations) {
       << "a rehash was under way for only " << rehashing << " of " << kOperations << " ops";
 }
 
-// M7's --prefetch hints read what a lookup reads and change nothing, a rehash under way included.
-TEST(Dict, PrefetchHintsChangeNothingEvenMidRehash) {
-  Dict dict;
-  dict.prefetch_bucket(hash_key("k0"));  // no buckets yet: nothing to ask for
-  dict.prefetch_entry(hash_key("k0"));
-  const std::size_t keys = fill_until_rehash(dict, 8);
-  ASSERT_TRUE(dict.rehashing());
-  const std::size_t index = dict.rehash_index();
-  for (std::size_t i = 0; i < keys + 8; ++i) {  // present keys, and absent ones
-    dict.prefetch_bucket(hash_key(key_of(i)));
-    dict.prefetch_entry(hash_key(key_of(i)));
-  }
-  EXPECT_TRUE(dict.rehashing());
-  EXPECT_EQ(dict.rehash_index(), index) << "a hint moves no bucket, unlike find()";
-  EXPECT_EQ(dict.size(), keys);
-  for (std::size_t i = 0; i < keys; ++i) {
-    EXPECT_NE(dict.find(key_of(i)), nullptr) << i;
-  }
-}
-
 TEST(Dict, StartsEmptyWithoutBuckets) {
   Dict dict;
   EXPECT_EQ(dict.size(), 0U);

@@ -28,8 +28,7 @@ add_executable(coreshard_tests
   sn_server_test.cpp
   spsc_queue_test.cpp
   store_test.cpp
-  striped_store_test.cpp
-  wake_suppression_test.cpp)
+  striped_store_test.cpp)
 target_link_libraries(coreshard_tests PRIVATE coreshard_core coreshard_loadgen GTest::gtest_main)
 coreshard_enable_warnings(coreshard_tests)
 

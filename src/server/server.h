@@ -20,7 +20,6 @@
 #include "server/dispatch.h"
 #include "server/loop.h"
 #include "server/options.h"
-#include "server/shard.h"
 #include "store/striped_store.h"
 #include "util/fd.h"
 
@@ -63,7 +62,6 @@ struct ServerConfig {
   // sn: a shard stops reading its sockets while more messages than this wait for one ring
   // (spec M4 task 7). Tests lower it to reach the back-pressure path with little traffic.
   std::size_t overflow_limit = 10'000;
-  ShardTuning tuning{};  // sn: M7's candidate optimisations, all off by default
   ConnectionLimits limits{};
   // locked: S = stripes_per_thread × threads. Tests that send DBSIZE or FLUSHALL to several
   // threads lower it to keep S at 64: those commands hold every stripe, and TSan's deadlock
