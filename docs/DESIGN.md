@@ -1,32 +1,53 @@
 # coreshard: design notes
 
-Kept up to date as the project grows, ten minutes per milestone. The spec says what to build;
-this file records what was built, why, and what was learned along the way.
+What was built, why, and what was learned along the way, milestone by milestone. The spec says
+what to build; this file records the decisions behind the code. How each layer is tested is in
+[TESTING.md](TESTING.md), how fast it all is in [BENCHMARKS.md](BENCHMARKS.md), and what the
+profile showed and what was tried because of it in [OPTIMISATIONS.md](OPTIMISATIONS.md).
 
-| Milestone | State |
-| --- | --- |
-| M0: repo, toolchain, CI | done, tag `m0` |
-| M1: single-threaded RESP server | done, tag `m1` |
-| M2: differential testing against Redis | done, tag `m2` |
-| M3: multi-threaded server, striped locks | done, tag `m3` |
-| M4: shared-nothing message passing | done, tag `m4` |
-| M5: custom hash table, incremental rehash and expiry | done, tag `m5` |
-| M6: load generator and benchmark suite | done, tag `m6` |
-| M7: profiling, optimisation, docs, v1.0 | next |
+| Milestone | What it added | Tag |
+| --- | --- | --- |
+| M0 | Repository, toolchain, build presets, CI | `m0` |
+| M1 | The single-threaded RESP2 server: parser, connection, event loop, command table | `m1` |
+| M2 | The differential test against Redis | `m2` |
+| M3 | `locked` mode: N event loops over one striped table | `m3` |
+| M4 | `sn` mode: shards, messages between them, ordered reply slots | `m4` |
+| M5 | Dict with incremental rehashing, active expiry | `m5` |
+| M6 | The open-loop load generator, the benchmark matrix and its figures | `m6` |
+| M7 | The profile, four candidate optimisations (none kept), the docs; release v1.0 | `m7`, `v1.0` |
+
+## Components
+
+| Component | Owns | Does | Files |
+| --- | --- | --- | --- |
+| Server | the N event loops and their threads, the stop signals | Starts and pins the threads; on SIGINT or SIGTERM stops and joins them | `src/server/server.*`, `main.cpp`, `options.*` |
+| Event loop (one per thread) | an epoll instance, a listening socket, its connections, an eventfd | Accepts, reads, runs commands, sends replies; runs the timers | `src/server/loop.*` |
+| Dispatcher | — | Where a command runs: the striped store (`locked`) or the key's shard (`sn`); the only code that differs between the modes | `src/server/dispatch.h`, `shard.*` |
+| Connection | its socket, input and output buffers, parser state, reply slots | Splits pipelined input into commands; sends replies in request order | `src/server/conn.*`, `src/util/buffer.h` |
+| RESP parser and writer | — | Bytes into commands; replies straight into the output buffer | `src/resp/*` |
+| Command table | — | Name → handler, arity, flags and key positions, which locking and routing read | `src/cmd/table.*`; handlers in `strings.cpp`, `keys.cpp`, `admin.cpp` |
+| Router (`sn`) | — | A key's shard, `(XXH3(key) >> 32) % N`; splits multi-key commands by shard | `src/cmd/router.*` |
+| Mailbox and outbox (`sn`) | N × (N − 1) SPSC rings, one eventfd per shard; per-destination overflow lists | Move Requests and Responses between threads without locks or waiting | `src/msg/*` |
+| Store | a Dict and an expiry heap | The data; lazy and active expiry; incremental rehashing | `src/store/store.*`, `dict.*`, `expiry.*` |
+| StripedStore (`locked`) | 64·N stripes of {mutex, Store} | The shared table that `sn` mode is compared with | `src/store/striped_store.*` |
+
+Command handlers see neither mode: they reach the data through `Keyspace`
+(`src/store/keyspace.h`), which a single Store, locked mode's guard and sn mode's shard keyspace
+each implement.
 
 ## Code layout
 
-- All logic lives in one static library, `coreshard_core`. `coreshard-server`, `coreshard_tests`
-  and, later, the fuzzers, benchmarks and `coreshard-loadgen` are thin executables linked
-  against it, so every component can be unit-tested.
+- All logic lives in one static library, `coreshard_core`. `coreshard-server`, `coreshard_tests`,
+  the fuzzer, the micro-benchmarks and `coreshard-loadgen` are thin executables linked against
+  it, so every component can be unit-tested.
 - Namespaces mirror directories (`coreshard::server`, `coreshard::resp`, `coreshard::cmd`,
   `coreshard::store`, `coreshard::msg`), and includes are written from `src/`
   (`#include "server/options.h"`).
 - Third-party code enters only through `cmake/deps.cmake`, and no public header of
   `coreshard_core` exposes a third-party type (CLI11 is a private dependency).
-- Commands will register through explicit calls, never through self-registering static
-  objects: the linker drops any member of `libcoreshard_core.a` that nothing references,
-  constructors included.
+- Commands register through explicit calls, never through self-registering static objects:
+  the linker drops any member of `libcoreshard_core.a` that nothing references, constructors
+  included.
 
 ## Builds
 
@@ -36,7 +57,7 @@ this file records what was built, why, and what was learned along the way.
 | `release` | GCC 13 | `-O2 -g -DNDEBUG -fno-omit-frame-pointer` | benchmarks (the only build of `bench/micro`), profiling |
 | `asan` | Clang 18 | `-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all` | memory errors, UB |
 | `tsan` | Clang 18 | `-O1 -g -fsanitize=thread` | data races |
-| `fuzz` | Clang 18 | `-O1 -g -fsanitize=fuzzer-no-link,address` | libFuzzer targets (from M1) |
+| `fuzz` | Clang 18 | `-O1 -g -fsanitize=fuzzer-no-link,address` | the RESP parser's libFuzzer target |
 
 - Our own code compiles with `-Wall -Wextra -Wpedantic` as errors; dependencies are exempt.
   Sanitizer flags apply to dependencies too, because TSan needs every translation unit
@@ -53,7 +74,8 @@ this file records what was built, why, and what was learned along the way.
 - CI runs on every pull request and every push to `main`, on `ubuntu-24.04` with the same
   Ubuntu packages as the development machine: GCC 13 release, Clang 18 asan (plus clang-format
   and clang-tidy), Clang 18 tsan, and a 60 s libFuzzer smoke run of the RESP parser. The release
-  and asan jobs also run the integration tests against the server they built.
+  and asan jobs also run the integration tests against the server they built, and the
+  differential test against Redis 8.12.2 runs in its own workflow.
 - Sanitizer canaries (`tests/unit/sanitizer_canary_test.cpp`) are planted bugs that run only
   when armed. CI arms them and fails unless each sanitizer catches its bug, so a green sanitizer
   job proves the sanitizer was really on.
@@ -72,10 +94,13 @@ this file records what was built, why, and what was learned along the way.
   `-mno-omit-leaf-frame-pointer` (Clang 18 keeps one). Frame-pointer stacks then skip that
   leaf's caller: in the demo, 48% of samples showed `main → mix_hashes` with `run` missing.
   DWARF unwinding (`perf record --call-graph dwarf`) restored `main → run → mix_hashes` for 49%,
-  at about 75 times the recording size (16.8 MB against 0.22 MB). M7 decides which unwinder the
-  hot-path flame graph needs.
+  at about 75 times the recording size (16.8 MB against 0.22 MB).
+- M7's profile kept frame pointers, which are cheap to record for four threads over 30 s. What a
+  GCC leaf's missing caller costs is small: the leaf itself, where the CPU was, is always
+  recorded, so OPTIMISATIONS.md's leaf-function table is exact; only its areas and its inclusive
+  "coreshard function" table can miss that one caller.
 
-## Target architecture (built in M3–M4)
+## Architecture
 
 Each core runs one shard thread that owns its connections and one slice of the keys. Work for
 a key on another core travels as a message, never through a lock. The `locked` mode keeps the
@@ -100,7 +125,10 @@ flowchart LR
     X1 -->|"Response on SPSC 1 to 0, eventfd wake"| OUT0
 ```
 
-## Invariants (written now, tested from M4)
+## The five invariants
+
+Written down before M4's code, and each tested from then on (see
+[How each invariant holds](#shared-nothing-mode-m4) and TESTING.md).
 
 1. **No shared data:** in `sn` mode only shard *i* reads or writes Store *i*, so the data path
    has no locks.
@@ -113,6 +141,74 @@ flowchart LR
 5. **No blocking:** no thread ever waits for another. A full queue spills into a local overflow
    list, and the shard stops reading from its sockets until that drains, so TCP pushes back on
    the clients.
+
+## One thread, one port (M1)
+
+M1's server is a single thread with one epoll loop. Every later mode keeps its parts: M3 runs N
+copies of the loop, and M4 changes only where a command runs.
+
+**Parsing.** `resp::Parser` takes one connection's input and returns one command at a time.
+Clients send arrays of bulk strings (`*<n>\r\n`, then `$<len>\r\n<bytes>\r\n` for each);
+anything else is an inline command, a line of words as typed into telnet. A command may arrive
+over many reads, and the parser remembers how much of it is already checked, so a command costs
+the same work however finely it is split. Its arguments are `string_view`s into the input
+buffer, not copies: the connection runs each command before it reads again, so they stay valid,
+and a warm parser allocates nothing. Limits bound what one client can make the server hold:
+1,048,576 arguments, 64 MiB per bulk string, 64 KiB per inline line, and 1 GiB for one unfinished
+command (the parser limits each argument, the connection their total). Bytes that break the
+protocol get an `ERR Protocol error` reply, and then the connection closes, as in Redis.
+
+**The connection.** Each connection has an id that is never reused, its parser, and two
+`Buffer`s: one heap block each, whose readable bytes are always contiguous, so the parser sees one
+span and `recv` and `send` each take one pointer. On a readiness event it reads, runs every
+complete command in order, appends each reply to its output, then sends until the socket would
+block. Pipelining needs nothing more: one read can hold many commands, and their replies leave
+together. Each event reads at most 1 MiB, so that one client streaming at full speed can't keep
+the loop from everyone else; level-triggered epoll reports the rest on the next iteration. A
+client that stops reading its replies is closed once 64 MiB of them are waiting. Replies are
+encoded straight into the output buffer (`resp::Writer`), with no allocation per reply, and every
+socket gets `TCP_NODELAY`, so that Nagle's algorithm can't hold a small reply back.
+
+**The event loop.** One thread, one level-triggered epoll instance, one listening socket and the
+connections it accepted. Each iteration waits for events and handles them all, then runs the
+timers (from M5: active expiry and the idle rehash), which say how long the next wait may last.
+A connection is watched for EPOLLOUT only while replies wait to be sent, so an idle one costs no
+wake-ups. A loop that runs out of file descriptors stops watching its listening socket until a
+connection closes: the waiting client stays in the backlog, so level-triggered epoll would
+report the socket again at once, forever. The server listens on 127.0.0.1 only, as it has no
+authentication.
+
+**The command table.** Each command is a `CommandSpec`: its name, its arity (exactly n arguments,
+or at least n), its flags (write, read-only, admin, multi-key) and its key positions (first,
+last, step), as in Redis's own table. Names match in any letter case. Handlers are plain
+functions that append exactly one reply, keep no state, and reach the data only through
+`Keyspace`. The key positions are what the later milestones build on: M3 locks the stripes of
+exactly those keys and M4 routes by them, so a handler never knows which mode it runs in. The
+table checks each entry as it is added (a multi-key flag without a range of keys throws, for
+example), and the unit tests build the full table, so a wrong entry fails a test before it can
+reach a server.
+
+## The differential test (M2)
+
+Real Redis is the oracle: `tests/diff` sends the same seeded random streams of commands to Redis
+and to coreshard and compares every reply. Three choices keep the comparison strict and its
+results reproducible:
+
+- **Deterministic replies only.** Every TTL it sets is at least 1000 s, so nothing expires during
+  a run, and the comparison relaxes exactly three things: errors compare by their first word,
+  TTL and PTTL may differ by 1 s, and INFO is never compared. Options outside the spec are never
+  sent, since Redis would accept them and coreshard deliberately doesn't.
+- **Concurrent streams that can't interfere.** In concurrent mode each of 16 connections has its
+  own key prefix, so its replies don't depend on how the streams interleave, and DBSIZE and
+  FLUSHALL are left out.
+- **Mismatches minimised automatically.** A failing stream is cut down (halves, quarters, … single
+  commands, each cut kept while the mismatch reproduces on a fresh keyspace) and saved under
+  `tests/diff/repros/`, and the integration suite replays every saved repro from then on.
+
+A build with a planted bug (INCR adds 2) proves the harness in CI: the difftest must catch it
+and minimise it to at most three commands. The client in `tests/diff` is a raw-socket
+RESP reader of its own, independent of the server's parser under test. TESTING.md has the
+details and the log of bugs found.
 
 ## Locked mode (M3)
 
@@ -237,7 +333,7 @@ Response into its connection's slot; push this iteration's messages, overflow fi
 each destination's eventfd once; send the replies that completed; pause or resume reading
 (back-pressure).
 
-**How each invariant holds** (see [Invariants](#invariants-written-now-tested-from-m4)):
+**How each invariant holds** (see [The five invariants](#the-five-invariants)):
 
 1. *No shared data.* Every store access goes through `ShardKeyspace`, and debug builds assert on
    each one that the calling thread owns the shard and the shard owns the key. Requests carry
@@ -258,6 +354,17 @@ each destination's eventfd once; send the replies that completed; pause or resum
 5. *No blocking.* `try_push` never waits. What doesn't fit waits in the destination's overflow
    list and is retried every iteration; while one list holds more than 10,000 messages, the shard
    stops reading its sockets, so the kernel's buffers fill and TCP slows the clients down.
+
+**The rings and memory ordering.** Each ring has one producer and one consumer, so two
+counters and acquire/release ordering are enough; no compare-and-swap, no lock. The producer
+writes a slot, then publishes it with a release store of `tail`; the consumer's acquire load of
+`tail` makes the slot's contents visible before it reads them. Popping is the mirror image: a
+release store of `head` hands the slot back, and the producer's acquire load of `head` keeps it
+from overwriting a slot the consumer is still reading. With relaxed ordering instead, nothing
+would stop the consumer from seeing the new `tail` before the slot's contents. Each counter sits
+on a cache line of its own, written by one thread only, next to that thread's cached copy of the
+other counter: a thread reads the other's line only when its copy says full or empty, so in
+steady state neither line moves between cores.
 
 **Why MSET isn't atomic in sn mode.** Each shard applies its part of an MSET when the part
 reaches it: the connection's own shard at once, the others when their rings deliver. In between,
@@ -315,8 +422,9 @@ moves one bucket, about one entry.
   page costs a fault on first touch, spread over the rehash. `new[]()` would write all 128 MiB
   inside one insert, tens of milliseconds, the very stall the design exists to avoid.
 - What's left of the pause is freeing the old array when a rehash ends: `munmap` hands a 64 MiB
-  array's 16,384 pages back to the kernel in one call, a few milliseconds. M7 could return the
-  array piece by piece (`madvise`) as the move passes it; the spec leaves optimisation to M7.
+  array's 16,384 pages back to the kernel in one call, a few milliseconds. Returning the array
+  piece by piece (`madvise`) as the move passes it would spread that out too; M7's profile, of a
+  table that had stopped growing, gave no reason to try it.
 - The table never shrinks: the spec's API (`find`, `insert_or_assign`, `erase`, `size`,
   `clear`, `rehashing()`) has no shrink, and only FLUSHALL gives the memory back.
 
@@ -411,7 +519,42 @@ distribution, pipeline depth), one group per figure or table, and profiles that 
   format for both tools. It draws the figures and writes the tables into `docs/BENCHMARKS.md`, so
   the text and the figures can't disagree.
 
-## Still to write
+## Profiling and optimisation (M7)
 
-- M1: the RESP parser model, the connection and event loop, the command table.
-- M2: the differential test and what it found.
+M7 profiled F1's headline configuration (`sn`, 4 cores, workload B) under memtier and counted
+its system calls with strace, then tried four changes one at a time, each against the rule that
+a change stays only if it beats the run-to-run spread by more than 5%. The largest shares of the
+CPU time were the kernel's `sendto` path (26.5%, most of it loopback TCP), the hash table (16.4%)
+and `malloc` and `free` (12.2%). Prefetching forwarded keys came closest (4.5% more
+throughput, within the spread); mimalloc made the server slower; suppressing wake-ups and
+stopping at a short read lowered the median p99 but each had a run that stalled. None was kept,
+so v1.0's server is M6's code, and the candidates stay at the tag `m7-candidates` with the run's
+data. [OPTIMISATIONS.md](OPTIMISATIONS.md) has the profile, the method and the table.
+
+## Trade-offs against Redis, Redis Cluster and Dragonfly
+
+| | Redis 8, I/O threads | Redis Cluster | Dragonfly | coreshard `sn` | coreshard `locked` |
+| --- | --- | --- | --- | --- | --- |
+| Who executes commands | One main thread; I/O threads read, parse and write | One main thread per node; each node holds some of the 16,384 hash slots | One thread per core, each owning a shard | One thread per core, each owning a shard | Every thread, on a shared striped table |
+| A key on another core or node | Not possible: one data thread | The client is redirected (`MOVED`) and talks to the owner | A message to the owner's thread; a connection's fiber waits for it | A message to the owner's thread; the connection's reply slot waits for it | No hop: the stripe's mutex |
+| Multi-key command across owners | Atomic | Refused (`CROSSSLOT`) unless every key is in one slot | Atomic, through a transaction framework built on the VLL lock manager | Runs, but not atomic as a whole | Atomic: all its stripes held |
+| Scales with cores by | I/O threads only | More nodes, and cluster-aware clients | Shards | Shards | Threads, while stripes don't contend |
+
+- **Against Redis:** Redis gets atomicity of everything (and `MULTI`, Lua) for free from its one
+  data thread, and pays for it once that thread is busy: in F1 it stays flat (773k, 755k and 796k
+  requests/s at 1, 2 and 4 cores). coreshard spreads the data over cores, so it can grow past one
+  thread, but has to pay either in locks (`locked`) or in hops (`sn`).
+- **Against Redis Cluster:** the cluster avoids hops by making clients route each key to its
+  owner, which is what F1's N × Redis measures on one machine: with no coordination it beats
+  `sn` at 2 and 4 cores, but clients must know the topology, and a multi-key command must stay
+  within one hash slot.
+  coreshard `sn` takes any command on any connection and pays the hop in the server instead; for
+  multi-key commands it trades the cluster's refusal for non-atomic execution.
+- **Against Dragonfly:** coreshard `sn` has Dragonfly's shape, shard-per-core with messages
+  between threads, without two of its main parts. Dragonfly runs each connection in a fiber, so
+  a command that needs other shards can wait in straight-line code, and it makes multi-key
+  commands atomic across shards with VLL; it also does its I/O through io_uring and keeps keys in
+  its Dashtable, a segmented table that grows one segment at a time. coreshard keeps one event
+  loop per thread with explicit reply slots instead of fibers, executes cross-shard commands non-
+  atomically, uses epoll, and grows a Redis-style chained table incrementally. Those
+  differences are also where `sn` would go next (README, "What I would do next").

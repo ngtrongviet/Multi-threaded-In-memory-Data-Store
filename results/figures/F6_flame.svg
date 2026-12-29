@@ -1,0 +1,2387 @@
+<?xml version="1.0" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg version="1.1" width="1200" height="958" onload="init(evt)" viewBox="0 0 1200 958" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<!-- Flame graph stack visualization. See https://github.com/brendangregg/FlameGraph for latest version, and http://www.brendangregg.com/flamegraphs.html for examples. -->
+<!-- NOTES:  -->
+<defs>
+	<linearGradient id="background" y1="0" y2="1" x1="0" x2="0" >
+		<stop stop-color="#eeeeee" offset="5%" />
+		<stop stop-color="#eeeeb0" offset="95%" />
+	</linearGradient>
+</defs>
+<style type="text/css">
+	text { font-family:Verdana; font-size:12px; fill:rgb(0,0,0); }
+	#search, #ignorecase { opacity:0.1; cursor:pointer; }
+	#search:hover, #search.show, #ignorecase:hover, #ignorecase.show { opacity:1; }
+	#subtitle { text-anchor:middle; font-color:rgb(160,160,160); }
+	#title { text-anchor:middle; font-size:17px}
+	#unzoom { cursor:pointer; }
+	#frames > *:hover { stroke:black; stroke-width:0.5; cursor:pointer; }
+	.hide { display:none; }
+	.parent { opacity:0.5; }
+</style>
+<script type="text/ecmascript">
+<![CDATA[
+	"use strict";
+	var details, searchbtn, unzoombtn, matchedtxt, svg, searching, currentSearchTerm, ignorecase, ignorecaseBtn;
+	function init(evt) {
+		details = document.getElementById("details").firstChild;
+		searchbtn = document.getElementById("search");
+		ignorecaseBtn = document.getElementById("ignorecase");
+		unzoombtn = document.getElementById("unzoom");
+		matchedtxt = document.getElementById("matched");
+		svg = document.getElementsByTagName("svg")[0];
+		searching = 0;
+		currentSearchTerm = null;
+
+		// use GET parameters to restore a flamegraphs state.
+		var params = get_params();
+		if (params.x && params.y)
+			zoom(find_group(document.querySelector('[x="' + params.x + '"][y="' + params.y + '"]')));
+                if (params.s) search(params.s);
+	}
+
+	// event listeners
+	window.addEventListener("click", function(e) {
+		var target = find_group(e.target);
+		if (target) {
+			if (target.nodeName == "a") {
+				if (e.ctrlKey === false) return;
+				e.preventDefault();
+			}
+			if (target.classList.contains("parent")) unzoom(true);
+			zoom(target);
+			if (!document.querySelector('.parent')) {
+				// we have basically done a clearzoom so clear the url
+				var params = get_params();
+				if (params.x) delete params.x;
+				if (params.y) delete params.y;
+				history.replaceState(null, null, parse_params(params));
+				unzoombtn.classList.add("hide");
+				return;
+			}
+
+			// set parameters for zoom state
+			var el = target.querySelector("rect");
+			if (el && el.attributes && el.attributes.y && el.attributes._orig_x) {
+				var params = get_params()
+				params.x = el.attributes._orig_x.value;
+				params.y = el.attributes.y.value;
+				history.replaceState(null, null, parse_params(params));
+			}
+		}
+		else if (e.target.id == "unzoom") clearzoom();
+		else if (e.target.id == "search") search_prompt();
+		else if (e.target.id == "ignorecase") toggle_ignorecase();
+	}, false)
+
+	// mouse-over for info
+	// show
+	window.addEventListener("mouseover", function(e) {
+		var target = find_group(e.target);
+		if (target) details.nodeValue = "Function: " + g_to_text(target);
+	}, false)
+
+	// clear
+	window.addEventListener("mouseout", function(e) {
+		var target = find_group(e.target);
+		if (target) details.nodeValue = ' ';
+	}, false)
+
+	// ctrl-F for search
+	// ctrl-I to toggle case-sensitive search
+	window.addEventListener("keydown",function (e) {
+		if (e.keyCode === 114 || (e.ctrlKey && e.keyCode === 70)) {
+			e.preventDefault();
+			search_prompt();
+		}
+		else if (e.ctrlKey && e.keyCode === 73) {
+			e.preventDefault();
+			toggle_ignorecase();
+		}
+	}, false)
+
+	// functions
+	function get_params() {
+		var params = {};
+		var paramsarr = window.location.search.substr(1).split('&');
+		for (var i = 0; i < paramsarr.length; ++i) {
+			var tmp = paramsarr[i].split("=");
+			if (!tmp[0] || !tmp[1]) continue;
+			params[tmp[0]]  = decodeURIComponent(tmp[1]);
+		}
+		return params;
+	}
+	function parse_params(params) {
+		var uri = "?";
+		for (var key in params) {
+			uri += key + '=' + encodeURIComponent(params[key]) + '&';
+		}
+		if (uri.slice(-1) == "&")
+			uri = uri.substring(0, uri.length - 1);
+		if (uri == '?')
+			uri = window.location.href.split('?')[0];
+		return uri;
+	}
+	function find_child(node, selector) {
+		var children = node.querySelectorAll(selector);
+		if (children.length) return children[0];
+	}
+	function find_group(node) {
+		var parent = node.parentElement;
+		if (!parent) return;
+		if (parent.id == "frames") return node;
+		return find_group(parent);
+	}
+	function orig_save(e, attr, val) {
+		if (e.attributes["_orig_" + attr] != undefined) return;
+		if (e.attributes[attr] == undefined) return;
+		if (val == undefined) val = e.attributes[attr].value;
+		e.setAttribute("_orig_" + attr, val);
+	}
+	function orig_load(e, attr) {
+		if (e.attributes["_orig_"+attr] == undefined) return;
+		e.attributes[attr].value = e.attributes["_orig_" + attr].value;
+		e.removeAttribute("_orig_"+attr);
+	}
+	function g_to_text(e) {
+		var text = find_child(e, "title").firstChild.nodeValue;
+		return (text)
+	}
+	function g_to_func(e) {
+		var func = g_to_text(e);
+		// if there's any manipulation we want to do to the function
+		// name before it's searched, do it here before returning.
+		return (func);
+	}
+	function update_text(e) {
+		var r = find_child(e, "rect");
+		var t = find_child(e, "text");
+		var w = parseFloat(r.attributes.width.value) -3;
+		var txt = find_child(e, "title").textContent.replace(/\([^(]*\)$/,"");
+		t.attributes.x.value = parseFloat(r.attributes.x.value) + 3;
+
+		// Smaller than this size won't fit anything
+		if (w < 2 * 12 * 0.59) {
+			t.textContent = "";
+			return;
+		}
+
+		t.textContent = txt;
+		var sl = t.getSubStringLength(0, txt.length);
+		// check if only whitespace or if we can fit the entire string into width w
+		if (/^ *$/.test(txt) || sl < w)
+			return;
+
+		// this isn't perfect, but gives a good starting point
+		// and avoids calling getSubStringLength too often
+		var start = Math.floor((w/sl) * txt.length);
+		for (var x = start; x > 0; x = x-2) {
+			if (t.getSubStringLength(0, x + 2) <= w) {
+				t.textContent = txt.substring(0, x) + "..";
+				return;
+			}
+		}
+		t.textContent = "";
+	}
+
+	// zoom
+	function zoom_reset(e) {
+		if (e.attributes != undefined) {
+			orig_load(e, "x");
+			orig_load(e, "width");
+		}
+		if (e.childNodes == undefined) return;
+		for (var i = 0, c = e.childNodes; i < c.length; i++) {
+			zoom_reset(c[i]);
+		}
+	}
+	function zoom_child(e, x, ratio) {
+		if (e.attributes != undefined) {
+			if (e.attributes.x != undefined) {
+				orig_save(e, "x");
+				e.attributes.x.value = (parseFloat(e.attributes.x.value) - x - 10) * ratio + 10;
+				if (e.tagName == "text")
+					e.attributes.x.value = find_child(e.parentNode, "rect[x]").attributes.x.value + 3;
+			}
+			if (e.attributes.width != undefined) {
+				orig_save(e, "width");
+				e.attributes.width.value = parseFloat(e.attributes.width.value) * ratio;
+			}
+		}
+
+		if (e.childNodes == undefined) return;
+		for (var i = 0, c = e.childNodes; i < c.length; i++) {
+			zoom_child(c[i], x - 10, ratio);
+		}
+	}
+	function zoom_parent(e) {
+		if (e.attributes) {
+			if (e.attributes.x != undefined) {
+				orig_save(e, "x");
+				e.attributes.x.value = 10;
+			}
+			if (e.attributes.width != undefined) {
+				orig_save(e, "width");
+				e.attributes.width.value = parseInt(svg.width.baseVal.value) - (10 * 2);
+			}
+		}
+		if (e.childNodes == undefined) return;
+		for (var i = 0, c = e.childNodes; i < c.length; i++) {
+			zoom_parent(c[i]);
+		}
+	}
+	function zoom(node) {
+		var attr = find_child(node, "rect").attributes;
+		var width = parseFloat(attr.width.value);
+		var xmin = parseFloat(attr.x.value);
+		var xmax = parseFloat(xmin + width);
+		var ymin = parseFloat(attr.y.value);
+		var ratio = (svg.width.baseVal.value - 2 * 10) / width;
+
+		// XXX: Workaround for JavaScript float issues (fix me)
+		var fudge = 0.0001;
+
+		unzoombtn.classList.remove("hide");
+
+		var el = document.getElementById("frames").children;
+		for (var i = 0; i < el.length; i++) {
+			var e = el[i];
+			var a = find_child(e, "rect").attributes;
+			var ex = parseFloat(a.x.value);
+			var ew = parseFloat(a.width.value);
+			var upstack;
+			// Is it an ancestor
+			if (0 == 0) {
+				upstack = parseFloat(a.y.value) > ymin;
+			} else {
+				upstack = parseFloat(a.y.value) < ymin;
+			}
+			if (upstack) {
+				// Direct ancestor
+				if (ex <= xmin && (ex+ew+fudge) >= xmax) {
+					e.classList.add("parent");
+					zoom_parent(e);
+					update_text(e);
+				}
+				// not in current path
+				else
+					e.classList.add("hide");
+			}
+			// Children maybe
+			else {
+				// no common path
+				if (ex < xmin || ex + fudge >= xmax) {
+					e.classList.add("hide");
+				}
+				else {
+					zoom_child(e, xmin, ratio);
+					update_text(e);
+				}
+			}
+		}
+		search();
+	}
+	function unzoom(dont_update_text) {
+		unzoombtn.classList.add("hide");
+		var el = document.getElementById("frames").children;
+		for(var i = 0; i < el.length; i++) {
+			el[i].classList.remove("parent");
+			el[i].classList.remove("hide");
+			zoom_reset(el[i]);
+			if(!dont_update_text) update_text(el[i]);
+		}
+		search();
+	}
+	function clearzoom() {
+		unzoom();
+
+		// remove zoom state
+		var params = get_params();
+		if (params.x) delete params.x;
+		if (params.y) delete params.y;
+		history.replaceState(null, null, parse_params(params));
+	}
+
+	// search
+	function toggle_ignorecase() {
+		ignorecase = !ignorecase;
+		if (ignorecase) {
+			ignorecaseBtn.classList.add("show");
+		} else {
+			ignorecaseBtn.classList.remove("show");
+		}
+		reset_search();
+		search();
+	}
+	function reset_search() {
+		var el = document.querySelectorAll("#frames rect");
+		for (var i = 0; i < el.length; i++) {
+			orig_load(el[i], "fill")
+		}
+		var params = get_params();
+		delete params.s;
+		history.replaceState(null, null, parse_params(params));
+	}
+	function search_prompt() {
+		if (!searching) {
+			var term = prompt("Enter a search term (regexp " +
+			    "allowed, eg: ^ext4_)"
+			    + (ignorecase ? ", ignoring case" : "")
+			    + "\nPress Ctrl-i to toggle case sensitivity", "");
+			if (term != null) search(term);
+		} else {
+			reset_search();
+			searching = 0;
+			currentSearchTerm = null;
+			searchbtn.classList.remove("show");
+			searchbtn.firstChild.nodeValue = "Search"
+			matchedtxt.classList.add("hide");
+			matchedtxt.firstChild.nodeValue = ""
+		}
+	}
+	function search(term) {
+		if (term) currentSearchTerm = term;
+		if (currentSearchTerm === null) return;
+
+		var re = new RegExp(currentSearchTerm, ignorecase ? 'i' : '');
+		var el = document.getElementById("frames").children;
+		var matches = new Object();
+		var maxwidth = 0;
+		for (var i = 0; i < el.length; i++) {
+			var e = el[i];
+			var func = g_to_func(e);
+			var rect = find_child(e, "rect");
+			if (func == null || rect == null)
+				continue;
+
+			// Save max width. Only works as we have a root frame
+			var w = parseFloat(rect.attributes.width.value);
+			if (w > maxwidth)
+				maxwidth = w;
+
+			if (func.match(re)) {
+				// highlight
+				var x = parseFloat(rect.attributes.x.value);
+				orig_save(rect, "fill");
+				rect.attributes.fill.value = "rgb(230,0,230)";
+
+				// remember matches
+				if (matches[x] == undefined) {
+					matches[x] = w;
+				} else {
+					if (w > matches[x]) {
+						// overwrite with parent
+						matches[x] = w;
+					}
+				}
+				searching = 1;
+			}
+		}
+		if (!searching)
+			return;
+		var params = get_params();
+		params.s = currentSearchTerm;
+		history.replaceState(null, null, parse_params(params));
+
+		searchbtn.classList.add("show");
+		searchbtn.firstChild.nodeValue = "Reset Search";
+
+		// calculate percent matched, excluding vertical overlap
+		var count = 0;
+		var lastx = -1;
+		var lastw = 0;
+		var keys = Array();
+		for (k in matches) {
+			if (matches.hasOwnProperty(k))
+				keys.push(k);
+		}
+		// sort the matched frames by their x location
+		// ascending, then width descending
+		keys.sort(function(a, b){
+			return a - b;
+		});
+		// Step through frames saving only the biggest bottom-up frames
+		// thanks to the sort order. This relies on the tree property
+		// where children are always smaller than their parents.
+		var fudge = 0.0001;	// JavaScript floating point
+		for (var k in keys) {
+			var x = parseFloat(keys[k]);
+			var w = matches[keys[k]];
+			if (x >= lastx + lastw - fudge) {
+				count += w;
+				lastx = x;
+				lastw = w;
+			}
+		}
+		// display matched percent
+		matchedtxt.classList.remove("hide");
+		var pct = 100 * count / maxwidth;
+		if (pct != 100) pct = pct.toFixed(1)
+		matchedtxt.firstChild.nodeValue = "Matched: " + pct + "%";
+	}
+]]>
+</script>
+<rect x="0.0" y="0" width="1200.0" height="958.0" fill="url(#background)"  />
+<text id="title" x="600.00" y="24" >coreshard sn, 4 shards, workload B, memtier pipeline 16: where the CPU time goes</text>
+<text id="subtitle" x="600.00" y="48" >run 20261228-084934-profile-27af504, perf -F 999 -e cpu-clock -g, 30 s</text>
+<text id="details" x="10.00" y="941" > </text>
+<text id="unzoom" x="10.00" y="24" class="hide">Reset Zoom</text>
+<text id="search" x="1090.00" y="24" >Search</text>
+<text id="ignorecase" x="1174.00" y="24" >ic</text>
+<text id="matched" x="1090.00" y="941" > </text>
+<g id="frames">
+<g >
+<title>__tcp_ack_snd_check (114,114,114 ns, 0.11%)</title><rect x="160.5" y="141" width="1.3" height="15.0" fill="rgb(236,128,34)" rx="2" ry="2" />
+<text  x="163.51" y="151.5" ></text>
+</g>
+<g >
+<title>mutex_lock (46,046,046 ns, 0.04%)</title><rect x="1168.3" y="669" width="0.6" height="15.0" fill="rgb(236,96,34)" rx="2" ry="2" />
+<text  x="1171.34" y="679.5" ></text>
+</g>
+<g >
+<title>__send (4,624,624,620 ns, 4.43%)</title><rect x="348.6" y="749" width="52.4" height="15.0" fill="rgb(251,132,51)" rx="2" ry="2" />
+<text  x="351.62" y="759.5" >__send</text>
+</g>
+<g >
+<title>__pi_memset (74,074,074 ns, 0.07%)</title><rect x="337.2" y="557" width="0.8" height="15.0" fill="rgb(236,141,34)" rx="2" ry="2" />
+<text  x="340.20" y="567.5" ></text>
+</g>
+<g >
+<title>malloc (810,810,810 ns, 0.78%)</title><rect x="592.2" y="669" width="9.2" height="15.0" fill="rgb(238,112,36)" rx="2" ry="2" />
+<text  x="595.21" y="679.5" ></text>
+</g>
+<g >
+<title>coreshard::server::Connection::ReplySlot&amp; std::deque&lt;coreshard::server::Connection::ReplySlot, std::allocator&lt;coreshard::server::Connection::ReplySlot&gt; &gt;::emplace_back&lt;&gt; (1,271,271,270 ns, 1.22%)</title><rect x="631.2" y="669" width="14.4" height="15.0" fill="rgb(238,133,36)" rx="2" ry="2" />
+<text  x="634.17" y="679.5" ></text>
+</g>
+<g >
+<title>napi_consume_skb (506,506,506 ns, 0.49%)</title><rect x="298.1" y="301" width="5.7" height="15.0" fill="rgb(236,171,34)" rx="2" ry="2" />
+<text  x="301.09" y="311.5" ></text>
+</g>
+<g >
+<title>skb_release_data (63,063,063 ns, 0.06%)</title><rect x="468.5" y="253" width="0.7" height="15.0" fill="rgb(236,143,34)" rx="2" ry="2" />
+<text  x="471.49" y="263.5" ></text>
+</g>
+<g >
+<title>tcp_rcv_established (344,344,344 ns, 0.33%)</title><rect x="462.9" y="125" width="3.9" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="465.89" y="135.5" ></text>
+</g>
+<g >
+<title>skb_defer_free_flush (139,139,139 ns, 0.13%)</title><rect x="467.6" y="285" width="1.6" height="15.0" fill="rgb(236,143,34)" rx="2" ry="2" />
+<text  x="470.64" y="295.5" ></text>
+</g>
+<g >
+<title>coreshard::server::ShardDispatcher::forward (8,005,004,997 ns, 7.68%)</title><rect x="626.7" y="701" width="90.6" height="15.0" fill="rgb(249,133,49)" rx="2" ry="2" />
+<text  x="629.66" y="711.5" >coreshard:..</text>
+</g>
+<g >
+<title>ip_output (3,464,464,461 ns, 3.32%)</title><rect x="356.1" y="493" width="39.2" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="359.12" y="503.5" >ip_..</text>
+</g>
+<g >
+<title>coreshard::server::Connection::flush (4,655,655,651 ns, 4.46%)</title><rect x="348.3" y="765" width="52.7" height="15.0" fill="rgb(236,133,34)" rx="2" ry="2" />
+<text  x="351.27" y="775.5" >cores..</text>
+</g>
+<g >
+<title>coreshard::server::EventLoop::send_delivered (24,415,415,391 ns, 23.41%)</title><rect x="71.1" y="781" width="276.2" height="15.0" fill="rgb(248,133,47)" rx="2" ry="2" />
+<text  x="74.05" y="791.5" >coreshard::server::EventLoop::send_de..</text>
+</g>
+<g >
+<title>do_syscall_64 (4,555,555,551 ns, 4.37%)</title><rect x="349.4" y="717" width="51.5" height="15.0" fill="rgb(236,189,34)" rx="2" ry="2" />
+<text  x="352.37" y="727.5" >do_sy..</text>
+</g>
+<g >
+<title>tcp_event_data_recv (51,051,051 ns, 0.05%)</title><rect x="282.7" y="141" width="0.6" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="285.71" y="151.5" ></text>
+</g>
+<g >
+<title>ip_protocol_deliver_rcu (493,493,493 ns, 0.47%)</title><rect x="461.2" y="173" width="5.6" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="464.22" y="183.5" ></text>
+</g>
+<g >
+<title>exit_to_user_mode_loop (117,117,117 ns, 0.11%)</title><rect x="1146.0" y="733" width="1.3" height="15.0" fill="rgb(236,142,34)" rx="2" ry="2" />
+<text  x="1148.97" y="743.5" ></text>
+</g>
+<g >
+<title>_raw_spin_unlock_irqrestore (118,118,118 ns, 0.11%)</title><rect x="326.2" y="461" width="1.4" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="329.24" y="471.5" ></text>
+</g>
+<g >
+<title>ip_output (1,033,033,032 ns, 0.99%)</title><rect x="459.5" y="445" width="11.7" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="462.48" y="455.5" ></text>
+</g>
+<g >
+<title>operator new (66,066,066 ns, 0.06%)</title><rect x="717.8" y="701" width="0.8" height="15.0" fill="rgb(235,195,33)" rx="2" ry="2" />
+<text  x="720.81" y="711.5" ></text>
+</g>
+<g >
+<title>__inet_lookup_established (449,449,449 ns, 0.43%)</title><rect x="144.9" y="173" width="5.0" height="15.0" fill="rgb(236,125,34)" rx="2" ry="2" />
+<text  x="147.85" y="183.5" ></text>
+</g>
+<g >
+<title>tcp_rcv_established (65,065,065 ns, 0.06%)</title><rect x="94.4" y="557" width="0.7" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="97.41" y="567.5" ></text>
+</g>
+<g >
+<title>coreshard::msg::Mailbox::notify (4,375,375,371 ns, 4.20%)</title><rect x="20.0" y="765" width="49.5" height="15.0" fill="rgb(243,133,42)" rx="2" ry="2" />
+<text  x="22.98" y="775.5" >core..</text>
+</g>
+<g >
+<title>coreshard::server::Connection::execute_complete_commands (21,214,214,193 ns, 20.34%)</title><rect x="478.9" y="733" width="240.1" height="15.0" fill="rgb(243,133,42)" rx="2" ry="2" />
+<text  x="481.90" y="743.5" >coreshard::server::Connection::..</text>
+</g>
+<g >
+<title>sk_forced_mem_schedule (88,088,088 ns, 0.08%)</title><rect x="343.3" y="573" width="1.0" height="15.0" fill="rgb(236,114,34)" rx="2" ry="2" />
+<text  x="346.26" y="583.5" ></text>
+</g>
+<g >
+<title>[libstdc++.so.6.0.33] (104,276,276,172 ns, 100.00%)</title><rect x="10.0" y="845" width="1180.0" height="15.0" fill="rgb(240,147,38)" rx="2" ry="2" />
+<text  x="13.00" y="855.5" >[libstdc++.so.6.0.33]</text>
+</g>
+<g >
+<title>dev_hard_start_xmit (130,130,130 ns, 0.12%)</title><rect x="392.5" y="413" width="1.5" height="15.0" fill="rgb(236,187,34)" rx="2" ry="2" />
+<text  x="395.48" y="423.5" ></text>
+</g>
+<g >
+<title>tcp_ack (170,170,170 ns, 0.16%)</title><rect x="364.0" y="157" width="1.9" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="366.99" y="167.5" ></text>
+</g>
+<g >
+<title>coreshard::server::EventLoop::serve (24,239,239,215 ns, 23.25%)</title><rect x="73.0" y="765" width="274.3" height="15.0" fill="rgb(240,133,38)" rx="2" ry="2" />
+<text  x="76.05" y="775.5" >coreshard::server::EventLoop::serve</text>
+</g>
+<g >
+<title>coreshard::server::Connection::on_events (28,150,150,122 ns, 27.00%)</title><rect x="401.0" y="765" width="318.5" height="15.0" fill="rgb(238,133,36)" rx="2" ry="2" />
+<text  x="403.95" y="775.5" >coreshard::server::Connection::on_events</text>
+</g>
+<g >
+<title>all (104,276,276,172 ns, 100%)</title><rect x="10.0" y="909" width="1180.0" height="15.0" fill="rgb(255,230,55)" rx="2" ry="2" />
+<text  x="13.00" y="919.5" ></text>
+</g>
+<g >
+<title>__sk_mem_reduce_allocated (165,165,165 ns, 0.16%)</title><rect x="455.0" y="557" width="1.8" height="15.0" fill="rgb(236,132,34)" rx="2" ry="2" />
+<text  x="457.98" y="567.5" ></text>
+</g>
+<g >
+<title>__mod_timer (72,072,072 ns, 0.07%)</title><rect x="329.5" y="493" width="0.8" height="15.0" fill="rgb(236,151,34)" rx="2" ry="2" />
+<text  x="332.52" y="503.5" ></text>
+</g>
+<g >
+<title>mem_cgroup_sk_charge (76,076,076 ns, 0.07%)</title><rect x="343.3" y="557" width="0.8" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="346.26" y="567.5" ></text>
+</g>
+<g >
+<title>__napi_poll (14,098,098,084 ns, 13.52%)</title><rect x="134.6" y="317" width="159.6" height="15.0" fill="rgb(236,148,34)" rx="2" ry="2" />
+<text  x="137.65" y="327.5" >__napi_poll</text>
+</g>
+<g >
+<title>skb_defer_free_flush (744,744,744 ns, 0.71%)</title><rect x="295.4" y="317" width="8.5" height="15.0" fill="rgb(236,143,34)" rx="2" ry="2" />
+<text  x="298.44" y="327.5" ></text>
+</g>
+<g >
+<title>netif_skb_features (47,047,047 ns, 0.05%)</title><rect x="313.1" y="381" width="0.5" height="15.0" fill="rgb(236,194,34)" rx="2" ry="2" />
+<text  x="316.10" y="391.5" ></text>
+</g>
+<g >
+<title>__tcp_push_pending_frames (3,906,906,903 ns, 3.75%)</title><rect x="353.7" y="589" width="44.3" height="15.0" fill="rgb(236,128,34)" rx="2" ry="2" />
+<text  x="356.74" y="599.5" >__tc..</text>
+</g>
+<g >
+<title>security_socket_sendmsg (136,136,136 ns, 0.13%)</title><rect x="344.9" y="637" width="1.5" height="15.0" fill="rgb(236,170,34)" rx="2" ry="2" />
+<text  x="347.90" y="647.5" ></text>
+</g>
+<g >
+<title>fdget_pos (59,059,059 ns, 0.06%)</title><rect x="764.6" y="653" width="0.6" height="15.0" fill="rgb(236,186,34)" rx="2" ry="2" />
+<text  x="767.56" y="663.5" ></text>
+</g>
+<g >
+<title>_raw_spin_lock (98,098,098 ns, 0.09%)</title><rect x="140.3" y="189" width="1.2" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="143.34" y="199.5" ></text>
+</g>
+<g >
+<title>coreshard::store::Dict::lookup (511,511,511 ns, 0.49%)</title><rect x="1072.9" y="669" width="5.8" height="15.0" fill="rgb(236,133,34)" rx="2" ry="2" />
+<text  x="1075.91" y="679.5" ></text>
+</g>
+<g >
+<title>tcp_recvmsg_locked (3,631,631,628 ns, 3.48%)</title><rect x="433.6" y="589" width="41.1" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="436.57" y="599.5" >tcp..</text>
+</g>
+<g >
+<title>sock_has_perm (119,119,119 ns, 0.11%)</title><rect x="345.0" y="605" width="1.4" height="15.0" fill="rgb(236,175,34)" rx="2" ry="2" />
+<text  x="348.02" y="615.5" ></text>
+</g>
+<g >
+<title>tcp_sendmsg (4,387,387,383 ns, 4.21%)</title><rect x="350.9" y="637" width="49.6" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="353.90" y="647.5" >tcp_s..</text>
+</g>
+<g >
+<title>netif_rx_internal (48,048,048 ns, 0.05%)</title><rect x="392.7" y="365" width="0.6" height="15.0" fill="rgb(236,194,34)" rx="2" ry="2" />
+<text  x="395.73" y="375.5" ></text>
+</g>
+<g >
+<title>clear_page_erms (95,095,095 ns, 0.09%)</title><rect x="107.5" y="509" width="1.1" height="15.0" fill="rgb(236,96,34)" rx="2" ry="2" />
+<text  x="110.51" y="519.5" ></text>
+</g>
+<g >
+<title>std::_Hashtable&lt;unsigned long, std::pair&lt;unsigned long const, coreshard::server::EventLoop::Watched&gt;, std::allocator&lt;std::pair&lt;unsigned long const, coreshard::server::EventLoop::Watched&gt; &gt;, std::__detail::_Select1st, std::equal_to&lt;unsigned long&gt;, std::hash&lt;unsigned long&gt;, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits&lt;false, false, true&gt; &gt;::find (403,403,403 ns, 0.39%)</title><rect x="1137.2" y="765" width="4.5" height="15.0" fill="rgb(248,146,48)" rx="2" ry="2" />
+<text  x="1140.16" y="775.5" ></text>
+</g>
+<g >
+<title>__x64_sys_sendto (23,137,137,114 ns, 22.19%)</title><rect x="85.3" y="669" width="261.8" height="15.0" fill="rgb(236,154,34)" rx="2" ry="2" />
+<text  x="88.27" y="679.5" >__x64_sys_sendto</text>
+</g>
+<g >
+<title>selinux_file_permission (56,056,056 ns, 0.05%)</title><rect x="67.0" y="605" width="0.6" height="15.0" fill="rgb(236,179,34)" rx="2" ry="2" />
+<text  x="69.99" y="615.5" ></text>
+</g>
+<g >
+<title>coreshard::cmd::run (16,794,794,778 ns, 16.11%)</title><rect x="928.8" y="749" width="190.1" height="15.0" fill="rgb(243,133,41)" rx="2" ry="2" />
+<text  x="931.82" y="759.5" >coreshard::cmd::run</text>
+</g>
+<g >
+<title>coreshard::server::Connection::ReplySlot&amp; std::deque&lt;coreshard::server::Connection::ReplySlot, std::allocator&lt;coreshard::server::Connection::ReplySlot&gt; &gt;::emplace_back&lt;&gt; (399,399,399 ns, 0.38%)</title><rect x="586.1" y="701" width="4.6" height="15.0" fill="rgb(238,133,36)" rx="2" ry="2" />
+<text  x="589.15" y="711.5" ></text>
+</g>
+<g >
+<title>ip_protocol_deliver_rcu (13,056,056,043 ns, 12.52%)</title><rect x="139.5" y="205" width="147.7" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="142.47" y="215.5" >ip_protocol_delive..</text>
+</g>
+<g >
+<title>ip_queue_xmit (1,111,111,110 ns, 1.07%)</title><rect x="458.8" y="493" width="12.6" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="461.78" y="503.5" ></text>
+</g>
+<g >
+<title>tcp_ack_update_rtt (53,053,053 ns, 0.05%)</title><rect x="176.4" y="125" width="0.6" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="179.35" y="135.5" ></text>
+</g>
+<g >
+<title>kfree_skbmem (50,050,050 ns, 0.05%)</title><rect x="390.4" y="301" width="0.6" height="15.0" fill="rgb(236,139,34)" rx="2" ry="2" />
+<text  x="393.42" y="311.5" ></text>
+</g>
+<g >
+<title>_raw_spin_unlock_irq (223,223,223 ns, 0.21%)</title><rect x="766.7" y="621" width="2.5" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="769.66" y="631.5" ></text>
+</g>
+<g >
+<title>operator new (194,194,194 ns, 0.19%)</title><rect x="588.5" y="669" width="2.2" height="15.0" fill="rgb(235,195,33)" rx="2" ry="2" />
+<text  x="591.47" y="679.5" ></text>
+</g>
+<g >
+<title>inet_recvmsg (4,397,397,393 ns, 4.22%)</title><rect x="425.2" y="621" width="49.7" height="15.0" fill="rgb(236,173,34)" rx="2" ry="2" />
+<text  x="428.17" y="631.5" >inet_..</text>
+</g>
+<g >
+<title>coreshard::server::Connection::deliver (2,736,736,734 ns, 2.62%)</title><rect x="774.6" y="749" width="30.9" height="15.0" fill="rgb(238,133,37)" rx="2" ry="2" />
+<text  x="777.56" y="759.5" >co..</text>
+</g>
+<g >
+<title>operator new (221,221,221 ns, 0.21%)</title><rect x="803.0" y="717" width="2.5" height="15.0" fill="rgb(235,195,33)" rx="2" ry="2" />
+<text  x="806.02" y="727.5" ></text>
+</g>
+<g >
+<title>ip_finish_output (3,378,378,375 ns, 3.24%)</title><rect x="356.3" y="477" width="38.2" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="359.27" y="487.5" >ip_..</text>
+</g>
+<g >
+<title>tcp_send_ack (1,246,246,245 ns, 1.20%)</title><rect x="457.4" y="541" width="14.1" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="460.44" y="551.5" ></text>
+</g>
+<g >
+<title>tcp_v4_do_rcv (360,360,360 ns, 0.35%)</title><rect x="462.7" y="141" width="4.1" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="465.71" y="151.5" ></text>
+</g>
+<g >
+<title>tcp_update_skb_after_send (52,052,052 ns, 0.05%)</title><rect x="321.0" y="525" width="0.6" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="323.98" y="535.5" ></text>
+</g>
+<g >
+<title>__sys_sendto (23,086,086,063 ns, 22.14%)</title><rect x="85.3" y="653" width="261.3" height="15.0" fill="rgb(236,132,34)" rx="2" ry="2" />
+<text  x="88.33" y="663.5" >__sys_sendto</text>
+</g>
+<g >
+<title>coreshard::store::Dict::insert_or_assign (253,253,253 ns, 0.24%)</title><rect x="534.4" y="653" width="2.8" height="15.0" fill="rgb(244,133,43)" rx="2" ry="2" />
+<text  x="537.38" y="663.5" ></text>
+</g>
+<g >
+<title>tcp_poll (164,164,164 ns, 0.16%)</title><rect x="1163.1" y="637" width="1.8" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="1166.09" y="647.5" ></text>
+</g>
+<g >
+<title>tcp_sendmsg_locked (4,294,294,290 ns, 4.12%)</title><rect x="351.9" y="621" width="48.6" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="354.88" y="631.5" >tcp_..</text>
+</g>
+<g >
+<title>security_file_permission (62,062,062 ns, 0.06%)</title><rect x="66.9" y="621" width="0.7" height="15.0" fill="rgb(236,170,34)" rx="2" ry="2" />
+<text  x="69.92" y="631.5" ></text>
+</g>
+<g >
+<title>skb_free_head (136,136,136 ns, 0.13%)</title><rect x="174.2" y="93" width="1.6" height="15.0" fill="rgb(236,143,34)" rx="2" ry="2" />
+<text  x="177.24" y="103.5" ></text>
+</g>
+<g >
+<title>x64_sys_call (3,659,659,656 ns, 3.51%)</title><rect x="26.4" y="701" width="41.4" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="29.41" y="711.5" >x64..</text>
+</g>
+<g >
+<title>ip_local_deliver (501,501,501 ns, 0.48%)</title><rect x="461.2" y="205" width="5.7" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="464.18" y="215.5" ></text>
+</g>
+<g >
+<title>__netif_receive_skb_one_core (13,604,604,591 ns, 13.05%)</title><rect x="136.2" y="269" width="154.0" height="15.0" fill="rgb(236,148,34)" rx="2" ry="2" />
+<text  x="139.23" y="279.5" >__netif_receive_skb..</text>
+</g>
+<g >
+<title>ip_queue_xmit (17,900,900,883 ns, 17.17%)</title><rect x="116.4" y="525" width="202.6" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="119.42" y="535.5" >ip_queue_xmit</text>
+</g>
+<g >
+<title>__kfree_skb (58,058,058 ns, 0.06%)</title><rect x="364.7" y="141" width="0.6" height="15.0" fill="rgb(236,119,34)" rx="2" ry="2" />
+<text  x="367.68" y="151.5" ></text>
+</g>
+<g >
+<title>ip_rcv_core (64,064,064 ns, 0.06%)</title><rect x="287.5" y="237" width="0.7" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="290.47" y="247.5" ></text>
+</g>
+<g >
+<title>ep_send_events (1,419,419,418 ns, 1.36%)</title><rect x="1153.1" y="685" width="16.1" height="15.0" fill="rgb(236,176,34)" rx="2" ry="2" />
+<text  x="1156.14" y="695.5" ></text>
+</g>
+<g >
+<title>tcp_send_delayed_ack (85,085,085 ns, 0.08%)</title><rect x="160.8" y="125" width="1.0" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="163.84" y="135.5" ></text>
+</g>
+<g >
+<title>cfree@GLIBC_2.2.5 (142,142,142 ns, 0.14%)</title><rect x="1070.1" y="685" width="1.6" height="15.0" fill="rgb(246,123,45)" rx="2" ry="2" />
+<text  x="1073.12" y="695.5" ></text>
+</g>
+<g >
+<title>__netif_rx (49,049,049 ns, 0.05%)</title><rect x="392.7" y="381" width="0.6" height="15.0" fill="rgb(236,148,34)" rx="2" ry="2" />
+<text  x="395.72" y="391.5" ></text>
+</g>
+<g >
+<title>__inet_lookup_established (46,046,046 ns, 0.04%)</title><rect x="461.7" y="141" width="0.5" height="15.0" fill="rgb(236,125,34)" rx="2" ry="2" />
+<text  x="464.70" y="151.5" ></text>
+</g>
+<g >
+<title>do_syscall_64 (5,803,803,798 ns, 5.57%)</title><rect x="412.2" y="701" width="65.7" height="15.0" fill="rgb(236,189,34)" rx="2" ry="2" />
+<text  x="415.24" y="711.5" >do_sysc..</text>
+</g>
+<g >
+<title>coreshard::store::Dict::lookup (213,213,213 ns, 0.20%)</title><rect x="534.8" y="637" width="2.4" height="15.0" fill="rgb(236,133,34)" rx="2" ry="2" />
+<text  x="537.83" y="647.5" ></text>
+</g>
+<g >
+<title>ip_rcv (2,597,597,595 ns, 2.49%)</title><rect x="359.2" y="269" width="29.4" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="362.21" y="279.5" >ip..</text>
+</g>
+<g >
+<title>ep_done_scan (125,125,125 ns, 0.12%)</title><rect x="1155.6" y="669" width="1.4" height="15.0" fill="rgb(236,176,34)" rx="2" ry="2" />
+<text  x="1158.58" y="679.5" ></text>
+</g>
+<g >
+<title>__tcp_transmit_skb (3,693,693,690 ns, 3.54%)</title><rect x="354.4" y="557" width="41.8" height="15.0" fill="rgb(236,128,34)" rx="2" ry="2" />
+<text  x="357.40" y="567.5" >__t..</text>
+</g>
+<g >
+<title>vfs_read (464,464,464 ns, 0.45%)</title><rect x="765.4" y="653" width="5.3" height="15.0" fill="rgb(236,128,34)" rx="2" ry="2" />
+<text  x="768.43" y="663.5" ></text>
+</g>
+<g >
+<title>handle_softirqs (15,313,313,298 ns, 14.69%)</title><rect x="131.5" y="349" width="173.3" height="15.0" fill="rgb(236,146,34)" rx="2" ry="2" />
+<text  x="134.50" y="359.5" >handle_softirqs</text>
+</g>
+<g >
+<title>_raw_spin_unlock_bh (85,085,085 ns, 0.08%)</title><rect x="430.9" y="573" width="1.0" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="433.89" y="583.5" ></text>
+</g>
+<g >
+<title>cfree@GLIBC_2.2.5 (2,386,386,384 ns, 2.29%)</title><rect x="733.9" y="765" width="27.0" height="15.0" fill="rgb(246,123,45)" rx="2" ry="2" />
+<text  x="736.92" y="775.5" >c..</text>
+</g>
+<g >
+<title>coreshard::server::EventLoop::run (104,251,251,147 ns, 99.98%)</title><rect x="10.0" y="813" width="1179.7" height="15.0" fill="rgb(243,133,41)" rx="2" ry="2" />
+<text  x="13.00" y="823.5" >coreshard::server::EventLoop::run</text>
+</g>
+<g >
+<title>__GI___pthread_disable_asynccancel (100,100,100 ns, 0.10%)</title><rect x="403.1" y="733" width="1.1" height="15.0" fill="rgb(236,119,34)" rx="2" ry="2" />
+<text  x="406.10" y="743.5" ></text>
+</g>
+<g >
+<title>tcp_queue_rcv (118,118,118 ns, 0.11%)</title><rect x="284.8" y="141" width="1.3" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="287.79" y="151.5" ></text>
+</g>
+<g >
+<title>sock_def_readable (8,260,260,252 ns, 7.92%)</title><rect x="189.2" y="125" width="93.5" height="15.0" fill="rgb(236,175,34)" rx="2" ry="2" />
+<text  x="192.23" y="135.5" >sock_def_re..</text>
+</g>
+<g >
+<title>_copy_from_iter (283,283,283 ns, 0.27%)</title><rect x="102.7" y="589" width="3.2" height="15.0" fill="rgb(236,180,34)" rx="2" ry="2" />
+<text  x="105.73" y="599.5" ></text>
+</g>
+<g >
+<title>fput (53,053,053 ns, 0.05%)</title><rect x="30.3" y="653" width="0.6" height="15.0" fill="rgb(236,174,34)" rx="2" ry="2" />
+<text  x="33.25" y="663.5" ></text>
+</g>
+<g >
+<title>coreshard::server::ShardDispatcher::handle (25,342,342,317 ns, 24.30%)</title><rect x="848.6" y="765" width="286.8" height="15.0" fill="rgb(240,133,39)" rx="2" ry="2" />
+<text  x="851.65" y="775.5" >coreshard::server::ShardDispatcher::ha..</text>
+</g>
+<g >
+<title>_raw_spin_unlock_irq (86,086,086 ns, 0.08%)</title><rect x="1152.0" y="685" width="1.0" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="1155.04" y="695.5" ></text>
+</g>
+<g >
+<title>schedule (679,679,679 ns, 0.65%)</title><rect x="1171.4" y="653" width="7.7" height="15.0" fill="rgb(236,164,34)" rx="2" ry="2" />
+<text  x="1174.38" y="663.5" ></text>
+</g>
+<g >
+<title>malloc (2,206,206,204 ns, 2.12%)</title><rect x="659.8" y="653" width="25.0" height="15.0" fill="rgb(238,112,36)" rx="2" ry="2" />
+<text  x="662.82" y="663.5" >m..</text>
+</g>
+<g >
+<title>ip_rcv (535,535,535 ns, 0.51%)</title><rect x="461.1" y="221" width="6.1" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="464.11" y="231.5" ></text>
+</g>
+<g >
+<title>__pv_queued_spin_lock_slowpath (60,060,060 ns, 0.06%)</title><rect x="428.9" y="557" width="0.7" height="15.0" fill="rgb(236,141,34)" rx="2" ry="2" />
+<text  x="431.88" y="567.5" ></text>
+</g>
+<g >
+<title>tcp_stream_alloc_skb (181,181,181 ns, 0.17%)</title><rect x="398.4" y="605" width="2.0" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="401.39" y="615.5" ></text>
+</g>
+<g >
+<title>__wake_up_sync_key (174,174,174 ns, 0.17%)</title><rect x="366.2" y="109" width="1.9" height="15.0" fill="rgb(236,119,34)" rx="2" ry="2" />
+<text  x="369.17" y="119.5" ></text>
+</g>
+<g >
+<title>coreshard::resp::Parser::parse_array (2,687,687,685 ns, 2.58%)</title><rect x="553.9" y="701" width="30.4" height="15.0" fill="rgb(239,133,37)" rx="2" ry="2" />
+<text  x="556.92" y="711.5" >co..</text>
+</g>
+<g >
+<title>__dev_queue_xmit (948,948,948 ns, 0.91%)</title><rect x="460.0" y="381" width="10.7" height="15.0" fill="rgb(236,141,34)" rx="2" ry="2" />
+<text  x="463.00" y="391.5" ></text>
+</g>
+<g >
+<title>_int_free_merge_chunk (58,058,058 ns, 0.06%)</title><rect x="846.5" y="701" width="0.6" height="15.0" fill="rgb(236,153,34)" rx="2" ry="2" />
+<text  x="849.45" y="711.5" ></text>
+</g>
+<g >
+<title>ip_rcv (13,404,404,391 ns, 12.85%)</title><rect x="138.3" y="253" width="151.7" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="141.33" y="263.5" >ip_rcv</text>
+</g>
+<g >
+<title>__ip_queue_xmit (3,546,546,543 ns, 3.40%)</title><rect x="355.3" y="525" width="40.1" height="15.0" fill="rgb(236,125,34)" rx="2" ry="2" />
+<text  x="358.28" y="535.5" >__i..</text>
+</g>
+<g >
+<title>ip_rcv_finish_core (161,161,161 ns, 0.15%)</title><rect x="288.2" y="237" width="1.8" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="291.19" y="247.5" ></text>
+</g>
+<g >
+<title>_raw_spin_unlock_irqrestore (8,152,152,144 ns, 7.82%)</title><rect x="190.5" y="93" width="92.2" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="193.46" y="103.5" >_raw_spin_u..</text>
+</g>
+<g >
+<title>ip_local_deliver (13,133,133,120 ns, 12.59%)</title><rect x="138.8" y="237" width="148.6" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="141.79" y="247.5" >ip_local_deliver</text>
+</g>
+<g >
+<title>__memmove_avx_unaligned_erms (102,102,102 ns, 0.10%)</title><rect x="732.2" y="765" width="1.2" height="15.0" fill="rgb(231,151,28)" rx="2" ry="2" />
+<text  x="735.24" y="775.5" ></text>
+</g>
+<g >
+<title>skb_release_data (307,307,307 ns, 0.29%)</title><rect x="300.3" y="285" width="3.5" height="15.0" fill="rgb(236,143,34)" rx="2" ry="2" />
+<text  x="303.29" y="295.5" ></text>
+</g>
+<g >
+<title>std::chrono::_V2::system_clock::now (88,088,088 ns, 0.08%)</title><rect x="1188.7" y="797" width="1.0" height="15.0" fill="rgb(236,146,35)" rx="2" ry="2" />
+<text  x="1191.72" y="807.5" ></text>
+</g>
+<g >
+<title>nf_hook_slow (70,070,070 ns, 0.07%)</title><rect x="394.5" y="477" width="0.8" height="15.0" fill="rgb(236,179,34)" rx="2" ry="2" />
+<text  x="397.50" y="487.5" ></text>
+</g>
+<g >
+<title>ip_queue_xmit (3,564,564,561 ns, 3.42%)</title><rect x="355.2" y="541" width="40.4" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="358.25" y="551.5" >ip_..</text>
+</g>
+<g >
+<title>tcp_current_mss (144,144,144 ns, 0.14%)</title><rect x="331.7" y="573" width="1.6" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="334.65" y="583.5" ></text>
+</g>
+<g >
+<title>x64_sys_call (608,608,608 ns, 0.58%)</title><rect x="763.9" y="701" width="6.8" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="766.86" y="711.5" ></text>
+</g>
+<g >
+<title>__netif_rx (274,274,274 ns, 0.26%)</title><rect x="306.2" y="365" width="3.1" height="15.0" fill="rgb(236,148,34)" rx="2" ry="2" />
+<text  x="309.19" y="375.5" ></text>
+</g>
+<g >
+<title>__libc_recv (6,420,420,414 ns, 6.16%)</title><rect x="405.4" y="733" width="72.6" height="15.0" fill="rgb(237,154,35)" rx="2" ry="2" />
+<text  x="408.38" y="743.5" >__libc_r..</text>
+</g>
+<g >
+<title>sk_page_frag_refill (220,220,220 ns, 0.21%)</title><rect x="106.6" y="589" width="2.5" height="15.0" fill="rgb(236,114,34)" rx="2" ry="2" />
+<text  x="109.60" y="599.5" ></text>
+</g>
+<g >
+<title>tcp_mstamp_refresh (153,153,153 ns, 0.15%)</title><rect x="472.9" y="557" width="1.8" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="475.93" y="567.5" ></text>
+</g>
+<g >
+<title>inet_sendmsg (4,406,406,402 ns, 4.23%)</title><rect x="350.7" y="653" width="49.9" height="15.0" fill="rgb(236,173,34)" rx="2" ry="2" />
+<text  x="353.74" y="663.5" >inet_..</text>
+</g>
+<g >
+<title>skb_release_data (100,100,100 ns, 0.10%)</title><rect x="391.0" y="301" width="1.1" height="15.0" fill="rgb(236,143,34)" rx="2" ry="2" />
+<text  x="393.99" y="311.5" ></text>
+</g>
+<g >
+<title>__check_object_size (91,091,091 ns, 0.09%)</title><rect x="101.3" y="589" width="1.0" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="104.30" y="599.5" ></text>
+</g>
+<g >
+<title>tcp_wfree (116,116,116 ns, 0.11%)</title><rect x="310.5" y="365" width="1.3" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="313.49" y="375.5" ></text>
+</g>
+<g >
+<title>__pi_memset (71,071,071 ns, 0.07%)</title><rect x="338.3" y="541" width="0.8" height="15.0" fill="rgb(236,141,34)" rx="2" ry="2" />
+<text  x="341.26" y="551.5" ></text>
+</g>
+<g >
+<title>__sys_sendto (4,463,463,459 ns, 4.28%)</title><rect x="350.2" y="669" width="50.6" height="15.0" fill="rgb(236,132,34)" rx="2" ry="2" />
+<text  x="353.24" y="679.5" >__sys..</text>
+</g>
+<g >
+<title>tcp_schedule_loss_probe.part.0 (153,153,153 ns, 0.15%)</title><rect x="328.7" y="541" width="1.7" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="331.67" y="551.5" ></text>
+</g>
+<g >
+<title>__alloc_skb (149,149,149 ns, 0.14%)</title><rect x="398.4" y="589" width="1.7" height="15.0" fill="rgb(236,151,34)" rx="2" ry="2" />
+<text  x="401.44" y="599.5" ></text>
+</g>
+<g >
+<title>kmem_cache_alloc_node_noprof (158,158,158 ns, 0.15%)</title><rect x="339.1" y="541" width="1.8" height="15.0" fill="rgb(236,107,34)" rx="2" ry="2" />
+<text  x="342.07" y="551.5" ></text>
+</g>
+<g >
+<title>__alloc_frozen_pages_noprof (144,144,144 ns, 0.14%)</title><rect x="107.4" y="525" width="1.6" height="15.0" fill="rgb(236,151,34)" rx="2" ry="2" />
+<text  x="110.40" y="535.5" ></text>
+</g>
+<g >
+<title>entry_SYSCALL_64_after_hwframe (4,558,558,554 ns, 4.37%)</title><rect x="349.4" y="733" width="51.6" height="15.0" fill="rgb(236,196,34)" rx="2" ry="2" />
+<text  x="352.37" y="743.5" >entry..</text>
+</g>
+<g >
+<title>malloc (2,705,705,703 ns, 2.59%)</title><rect x="686.6" y="669" width="30.7" height="15.0" fill="rgb(238,112,36)" rx="2" ry="2" />
+<text  x="689.63" y="679.5" >ma..</text>
+</g>
+<g >
+<title>tcp_data_ready (756,756,756 ns, 0.73%)</title><rect x="179.6" y="125" width="8.5" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="182.58" y="135.5" ></text>
+</g>
+<g >
+<title>_raw_spin_lock_bh (60,060,060 ns, 0.06%)</title><rect x="428.9" y="573" width="0.7" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="431.88" y="583.5" ></text>
+</g>
+<g >
+<title>clock_gettime@@GLIBC_2.17 (55,055,055 ns, 0.05%)</title><rect x="1184.7" y="765" width="0.7" height="15.0" fill="rgb(233,102,31)" rx="2" ry="2" />
+<text  x="1187.74" y="775.5" ></text>
+</g>
+<g >
+<title>fput (52,052,052 ns, 0.05%)</title><rect x="88.7" y="637" width="0.6" height="15.0" fill="rgb(236,174,34)" rx="2" ry="2" />
+<text  x="91.75" y="647.5" ></text>
+</g>
+<g >
+<title>__GI___pthread_disable_asynccancel (87,087,087 ns, 0.08%)</title><rect x="75.0" y="733" width="1.0" height="15.0" fill="rgb(236,119,34)" rx="2" ry="2" />
+<text  x="78.02" y="743.5" ></text>
+</g>
+<g >
+<title>do_syscall_64 (699,699,699 ns, 0.67%)</title><rect x="762.8" y="717" width="7.9" height="15.0" fill="rgb(236,189,34)" rx="2" ry="2" />
+<text  x="765.83" y="727.5" ></text>
+</g>
+<g >
+<title>mod_timer (55,055,055 ns, 0.05%)</title><rect x="161.0" y="93" width="0.6" height="15.0" fill="rgb(236,140,34)" rx="2" ry="2" />
+<text  x="164.02" y="103.5" ></text>
+</g>
+<g >
+<title>tcp_event_new_data_sent (282,282,282 ns, 0.27%)</title><rect x="324.6" y="541" width="3.2" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="327.61" y="551.5" ></text>
+</g>
+<g >
+<title>ip_local_out (3,519,519,516 ns, 3.38%)</title><rect x="355.6" y="509" width="39.8" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="358.59" y="519.5" >ip_..</text>
+</g>
+<g >
+<title>__sys_recvfrom (5,103,103,098 ns, 4.89%)</title><rect x="419.3" y="653" width="57.7" height="15.0" fill="rgb(236,132,34)" rx="2" ry="2" />
+<text  x="422.27" y="663.5" >__sys_..</text>
+</g>
+<g >
+<title>mem_cgroup_sk_uncharge (122,122,122 ns, 0.12%)</title><rect x="455.4" y="541" width="1.4" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="458.37" y="551.5" ></text>
+</g>
+<g >
+<title>cfree@GLIBC_2.2.5 (1,440,440,439 ns, 1.38%)</title><rect x="830.9" y="733" width="16.3" height="15.0" fill="rgb(246,123,45)" rx="2" ry="2" />
+<text  x="833.90" y="743.5" ></text>
+</g>
+<g >
+<title>do_softirq (804,804,804 ns, 0.77%)</title><rect x="460.3" y="349" width="9.1" height="15.0" fill="rgb(236,189,34)" rx="2" ry="2" />
+<text  x="463.26" y="359.5" ></text>
+</g>
+<g >
+<title>tcp_ack (187,187,187 ns, 0.18%)</title><rect x="464.3" y="109" width="2.1" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="467.29" y="119.5" ></text>
+</g>
+<g >
+<title>sk_filter_trim_cap (52,052,052 ns, 0.05%)</title><rect x="361.4" y="189" width="0.6" height="15.0" fill="rgb(236,114,34)" rx="2" ry="2" />
+<text  x="364.38" y="199.5" ></text>
+</g>
+<g >
+<title>read_tsc (101,101,101 ns, 0.10%)</title><rect x="322.6" y="541" width="1.2" height="15.0" fill="rgb(236,184,34)" rx="2" ry="2" />
+<text  x="325.61" y="551.5" ></text>
+</g>
+<g >
+<title>__do_softirq (3,046,046,043 ns, 2.92%)</title><rect x="358.0" y="381" width="34.5" height="15.0" fill="rgb(236,141,34)" rx="2" ry="2" />
+<text  x="361.01" y="391.5" >__..</text>
+</g>
+<g >
+<title>__dev_queue_xmit (16,555,555,539 ns, 15.88%)</title><rect x="126.8" y="413" width="187.3" height="15.0" fill="rgb(236,141,34)" rx="2" ry="2" />
+<text  x="129.79" y="423.5" >__dev_queue_xmit</text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt;::_M_replace (915,915,915 ns, 0.88%)</title><rect x="591.0" y="701" width="10.4" height="15.0" fill="rgb(252,146,52)" rx="2" ry="2" />
+<text  x="594.02" y="711.5" ></text>
+</g>
+<g >
+<title>__dev_queue_xmit (3,290,290,287 ns, 3.16%)</title><rect x="357.2" y="429" width="37.2" height="15.0" fill="rgb(236,141,34)" rx="2" ry="2" />
+<text  x="360.16" y="439.5" >__d..</text>
+</g>
+<g >
+<title>operator delete (232,232,232 ns, 0.22%)</title><rect x="1179.5" y="781" width="2.7" height="15.0" fill="rgb(243,195,42)" rx="2" ry="2" />
+<text  x="1182.53" y="791.5" ></text>
+</g>
+<g >
+<title>coreshard::cmd::(anonymous namespace)::set_command (407,407,407 ns, 0.39%)</title><rect x="533.4" y="701" width="4.6" height="15.0" fill="rgb(254,133,54)" rx="2" ry="2" />
+<text  x="536.38" y="711.5" ></text>
+</g>
+<g >
+<title>tcp_rcv_established (2,255,255,253 ns, 2.16%)</title><rect x="362.6" y="173" width="25.5" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="365.58" y="183.5" >t..</text>
+</g>
+<g >
+<title>selinux_xfrm_postroute_last (142,142,142 ns, 0.14%)</title><rect x="315.6" y="413" width="1.6" height="15.0" fill="rgb(236,179,34)" rx="2" ry="2" />
+<text  x="318.59" y="423.5" ></text>
+</g>
+<g >
+<title>kfree (69,069,069 ns, 0.07%)</title><rect x="303.0" y="253" width="0.8" height="15.0" fill="rgb(236,139,34)" rx="2" ry="2" />
+<text  x="305.98" y="263.5" ></text>
+</g>
+<g >
+<title>operator new (2,772,772,770 ns, 2.66%)</title><rect x="685.9" y="685" width="31.4" height="15.0" fill="rgb(235,195,33)" rx="2" ry="2" />
+<text  x="688.87" y="695.5" >op..</text>
+</g>
+<g >
+<title>skb_defer_free_flush (226,226,226 ns, 0.22%)</title><rect x="389.6" y="333" width="2.6" height="15.0" fill="rgb(236,143,34)" rx="2" ry="2" />
+<text  x="392.59" y="343.5" ></text>
+</g>
+<g >
+<title>tcp_cleanup_rbuf (1,300,300,299 ns, 1.25%)</title><rect x="456.9" y="573" width="14.7" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="459.89" y="583.5" ></text>
+</g>
+<g >
+<title>_raw_spin_unlock_irq (2,981,981,979 ns, 2.86%)</title><rect x="32.8" y="621" width="33.8" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="35.85" y="631.5" >_r..</text>
+</g>
+<g >
+<title>std::_Hashtable&lt;unsigned long, std::pair&lt;unsigned long const, coreshard::server::EventLoop::Watched&gt;, std::allocator&lt;std::pair&lt;unsigned long const, coreshard::server::EventLoop::Watched&gt; &gt;, std::__detail::_Select1st, std::equal_to&lt;unsigned long&gt;, std::hash&lt;unsigned long&gt;, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits&lt;false, false, true&gt; &gt;::find (202,202,202 ns, 0.19%)</title><rect x="1186.4" y="797" width="2.3" height="15.0" fill="rgb(248,146,48)" rx="2" ry="2" />
+<text  x="1189.43" y="807.5" ></text>
+</g>
+<g >
+<title>tcp_newly_delivered (45,045,045 ns, 0.04%)</title><rect x="177.0" y="125" width="0.5" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="180.01" y="135.5" ></text>
+</g>
+<g >
+<title>_find_next_bit (49,049,049 ns, 0.05%)</title><rect x="294.7" y="317" width="0.6" height="15.0" fill="rgb(236,145,34)" rx="2" ry="2" />
+<text  x="297.70" y="327.5" ></text>
+</g>
+<g >
+<title>fdget_pos (265,265,265 ns, 0.25%)</title><rect x="27.3" y="653" width="3.0" height="15.0" fill="rgb(236,186,34)" rx="2" ry="2" />
+<text  x="30.25" y="663.5" ></text>
+</g>
+<g >
+<title>tcp_push (19,616,616,597 ns, 18.81%)</title><rect x="109.3" y="589" width="222.0" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="112.30" y="599.5" >tcp_push</text>
+</g>
+<g >
+<title>__vdso_clock_gettime (54,054,054 ns, 0.05%)</title><rect x="1184.8" y="749" width="0.6" height="15.0" fill="rgb(236,122,34)" rx="2" ry="2" />
+<text  x="1187.76" y="759.5" ></text>
+</g>
+<g >
+<title>__local_bh_enable_ip (3,085,085,082 ns, 2.96%)</title><rect x="357.6" y="413" width="34.9" height="15.0" fill="rgb(236,154,34)" rx="2" ry="2" />
+<text  x="360.57" y="423.5" >__..</text>
+</g>
+<g >
+<title>_raw_spin_unlock_bh (47,047,047 ns, 0.05%)</title><rect x="93.7" y="589" width="0.5" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="96.65" y="599.5" ></text>
+</g>
+<g >
+<title>alloc_pages_noprof (158,158,158 ns, 0.15%)</title><rect x="107.3" y="557" width="1.8" height="15.0" fill="rgb(236,128,34)" rx="2" ry="2" />
+<text  x="110.30" y="567.5" ></text>
+</g>
+<g >
+<title>coreshard::server::Connection::release_ready_slots (3,682,682,679 ns, 3.53%)</title><rect x="805.5" y="749" width="41.7" height="15.0" fill="rgb(237,133,35)" rx="2" ry="2" />
+<text  x="808.52" y="759.5" >cor..</text>
+</g>
+<g >
+<title>tcp_v4_rcv (2,482,482,480 ns, 2.38%)</title><rect x="360.1" y="205" width="28.1" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="363.09" y="215.5" >t..</text>
+</g>
+<g >
+<title>XXH_INLINE_XXH3_64bits (326,326,326 ns, 0.31%)</title><rect x="932.6" y="701" width="3.7" height="15.0" fill="rgb(233,165,31)" rx="2" ry="2" />
+<text  x="935.63" y="711.5" ></text>
+</g>
+<g >
+<title>__tcp_transmit_skb (1,139,139,138 ns, 1.09%)</title><rect x="458.5" y="509" width="12.9" height="15.0" fill="rgb(236,128,34)" rx="2" ry="2" />
+<text  x="461.51" y="519.5" ></text>
+</g>
+<g >
+<title>raw_local_deliver (49,049,049 ns, 0.05%)</title><rect x="141.6" y="189" width="0.5" height="15.0" fill="rgb(236,117,34)" rx="2" ry="2" />
+<text  x="144.57" y="199.5" ></text>
+</g>
+<g >
+<title>coreshard::msg::SpscQueue&lt;std::variant&lt;std::unique_ptr&lt;coreshard::msg::Request, std::default_delete&lt;coreshard::msg::Request&gt; &gt;, std::unique_ptr&lt;coreshard::msg::Response, std::default_delete&lt;coreshard::msg::Response&gt; &gt; &gt; &gt;::try_push (684,684,684 ns, 0.66%)</title><rect x="651.4" y="653" width="7.7" height="15.0" fill="rgb(236,133,34)" rx="2" ry="2" />
+<text  x="654.36" y="663.5" ></text>
+</g>
+<g >
+<title>x64_sys_call (2,820,820,818 ns, 2.71%)</title><rect x="1147.3" y="733" width="31.9" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="1150.30" y="743.5" >x6..</text>
+</g>
+<g >
+<title>netif_rx_internal (263,263,263 ns, 0.25%)</title><rect x="306.3" y="349" width="3.0" height="15.0" fill="rgb(236,194,34)" rx="2" ry="2" />
+<text  x="309.31" y="359.5" ></text>
+</g>
+<g >
+<title>malloc (599,599,599 ns, 0.58%)</title><rect x="638.8" y="621" width="6.8" height="15.0" fill="rgb(238,112,36)" rx="2" ry="2" />
+<text  x="641.77" y="631.5" ></text>
+</g>
+<g >
+<title>fdget (91,091,091 ns, 0.09%)</title><rect x="1169.3" y="685" width="1.0" height="15.0" fill="rgb(236,186,34)" rx="2" ry="2" />
+<text  x="1172.26" y="695.5" ></text>
+</g>
+<g >
+<title>ksys_read (574,574,574 ns, 0.55%)</title><rect x="764.2" y="669" width="6.5" height="15.0" fill="rgb(236,145,34)" rx="2" ry="2" />
+<text  x="767.18" y="679.5" ></text>
+</g>
+<g >
+<title>sock_recvmsg (4,620,620,616 ns, 4.43%)</title><rect x="424.7" y="637" width="52.3" height="15.0" fill="rgb(236,175,34)" rx="2" ry="2" />
+<text  x="427.73" y="647.5" >sock_..</text>
+</g>
+<g >
+<title>__do_softirq (15,327,327,312 ns, 14.70%)</title><rect x="131.5" y="365" width="173.4" height="15.0" fill="rgb(236,141,34)" rx="2" ry="2" />
+<text  x="134.50" y="375.5" >__do_softirq</text>
+</g>
+<g >
+<title>ip_local_out (1,072,072,071 ns, 1.03%)</title><rect x="459.1" y="461" width="12.1" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="462.09" y="471.5" ></text>
+</g>
+<g >
+<title>__sk_dst_check (51,051,051 ns, 0.05%)</title><rect x="118.2" y="493" width="0.6" height="15.0" fill="rgb(236,132,34)" rx="2" ry="2" />
+<text  x="121.18" y="503.5" ></text>
+</g>
+<g >
+<title>std::_Hashtable&lt;std::basic_string_view&lt;char, std::char_traits&lt;char&gt; &gt;, std::pair&lt;std::basic_string_view&lt;char, std::char_traits&lt;char&gt; &gt; const, coreshard::cmd::CommandSpec&gt;, std::allocator&lt;std::pair&lt;std::basic_string_view&lt;char, std::char_traits&lt;char&gt; &gt; const, coreshard::cmd::CommandSpec&gt; &gt;, std::__detail::_Select1st, coreshard::cmd::CommandTable::NameEqual, coreshard::cmd::CommandTable::NameHash, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits&lt;false, false, true&gt; &gt;::_M_find_before_node (1,305,305,304 ns, 1.25%)</title><rect x="611.6" y="669" width="14.8" height="15.0" fill="rgb(250,146,49)" rx="2" ry="2" />
+<text  x="614.63" y="679.5" ></text>
+</g>
+<g >
+<title>clone3 (104,276,276,172 ns, 100.00%)</title><rect x="10.0" y="877" width="1180.0" height="15.0" fill="rgb(249,102,49)" rx="2" ry="2" />
+<text  x="13.00" y="887.5" >clone3</text>
+</g>
+<g >
+<title>tcp_data_queue (203,203,203 ns, 0.19%)</title><rect x="366.0" y="157" width="2.3" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="368.95" y="167.5" ></text>
+</g>
+<g >
+<title>avc_lookup (63,063,063 ns, 0.06%)</title><rect x="316.2" y="365" width="0.8" height="15.0" fill="rgb(236,123,34)" rx="2" ry="2" />
+<text  x="319.24" y="375.5" ></text>
+</g>
+<g >
+<title>_copy_from_user (80,080,080 ns, 0.08%)</title><rect x="31.9" y="621" width="0.9" height="15.0" fill="rgb(236,180,34)" rx="2" ry="2" />
+<text  x="34.94" y="631.5" ></text>
+</g>
+<g >
+<title>__wake_up_sync_key (726,726,726 ns, 0.70%)</title><rect x="179.9" y="93" width="8.2" height="15.0" fill="rgb(236,119,34)" rx="2" ry="2" />
+<text  x="182.92" y="103.5" ></text>
+</g>
+<g >
+<title>do_epoll_wait (2,737,737,735 ns, 2.63%)</title><rect x="1148.1" y="701" width="31.0" height="15.0" fill="rgb(236,189,34)" rx="2" ry="2" />
+<text  x="1151.10" y="711.5" >do..</text>
+</g>
+<g >
+<title>skb_copy_datagram_iter (1,258,258,257 ns, 1.21%)</title><rect x="440.7" y="573" width="14.3" height="15.0" fill="rgb(236,143,34)" rx="2" ry="2" />
+<text  x="443.74" y="583.5" ></text>
+</g>
+<g >
+<title>mod_memcg_state (87,087,087 ns, 0.08%)</title><rect x="455.5" y="525" width="1.0" height="15.0" fill="rgb(236,140,34)" rx="2" ry="2" />
+<text  x="458.47" y="535.5" ></text>
+</g>
+<g >
+<title>do_softirq (15,481,481,466 ns, 14.85%)</title><rect x="129.8" y="381" width="175.2" height="15.0" fill="rgb(236,189,34)" rx="2" ry="2" />
+<text  x="132.79" y="391.5" >do_softirq</text>
+</g>
+<g >
+<title>__memcmp_avx2_movbe (138,138,138 ns, 0.13%)</title><rect x="485.8" y="669" width="1.5" height="15.0" fill="rgb(235,151,33)" rx="2" ry="2" />
+<text  x="488.75" y="679.5" ></text>
+</g>
+<g >
+<title>cfree@GLIBC_2.2.5 (107,107,107 ns, 0.10%)</title><rect x="773.3" y="749" width="1.3" height="15.0" fill="rgb(246,123,45)" rx="2" ry="2" />
+<text  x="776.34" y="759.5" ></text>
+</g>
+<g >
+<title>coreshard::server::ShardDispatcher::end_iteration (37,286,286,249 ns, 35.76%)</title><rect x="719.8" y="781" width="421.9" height="15.0" fill="rgb(247,133,46)" rx="2" ry="2" />
+<text  x="722.79" y="791.5" >coreshard::server::ShardDispatcher::end_iteration</text>
+</g>
+<g >
+<title>avc_has_perm_noaudit (89,089,089 ns, 0.09%)</title><rect x="315.9" y="381" width="1.1" height="15.0" fill="rgb(236,123,34)" rx="2" ry="2" />
+<text  x="318.94" y="391.5" ></text>
+</g>
+<g >
+<title>process_backlog (2,697,697,695 ns, 2.59%)</title><rect x="358.7" y="317" width="30.5" height="15.0" fill="rgb(236,184,34)" rx="2" ry="2" />
+<text  x="361.68" y="327.5" >pr..</text>
+</g>
+<g >
+<title>schedule_hrtimeout_range_clock (715,715,715 ns, 0.69%)</title><rect x="1171.0" y="669" width="8.1" height="15.0" fill="rgb(236,164,34)" rx="2" ry="2" />
+<text  x="1173.97" y="679.5" ></text>
+</g>
+<g >
+<title>dev_hard_start_xmit (627,627,627 ns, 0.60%)</title><rect x="305.0" y="397" width="7.1" height="15.0" fill="rgb(236,187,34)" rx="2" ry="2" />
+<text  x="307.98" y="407.5" ></text>
+</g>
+<g >
+<title>tcp_recvmsg (4,322,322,318 ns, 4.15%)</title><rect x="425.9" y="605" width="48.9" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="428.91" y="615.5" >tcp_..</text>
+</g>
+<g >
+<title>sk_reset_timer (84,084,084 ns, 0.08%)</title><rect x="329.5" y="525" width="0.9" height="15.0" fill="rgb(236,114,34)" rx="2" ry="2" />
+<text  x="332.46" y="535.5" ></text>
+</g>
+<g >
+<title>sk_reset_timer (63,063,063 ns, 0.06%)</title><rect x="160.9" y="109" width="0.7" height="15.0" fill="rgb(236,114,34)" rx="2" ry="2" />
+<text  x="163.93" y="119.5" ></text>
+</g>
+<g >
+<title>coreshard::msg::Outbox::send (747,747,747 ns, 0.72%)</title><rect x="650.6" y="669" width="8.5" height="15.0" fill="rgb(251,133,51)" rx="2" ry="2" />
+<text  x="653.64" y="679.5" ></text>
+</g>
+<g >
+<title>coreshard::resp::write_bulk (1,164,164,163 ns, 1.12%)</title><rect x="538.0" y="701" width="13.2" height="15.0" fill="rgb(226,133,23)" rx="2" ry="2" />
+<text  x="540.99" y="711.5" ></text>
+</g>
+<g >
+<title>malloc (210,210,210 ns, 0.20%)</title><rect x="803.1" y="701" width="2.4" height="15.0" fill="rgb(238,112,36)" rx="2" ry="2" />
+<text  x="806.15" y="711.5" ></text>
+</g>
+<g >
+<title>tcp_data_ready (1,675,675,674 ns, 1.61%)</title><rect x="368.3" y="157" width="18.9" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="371.25" y="167.5" ></text>
+</g>
+<g >
+<title>ip_finish_output2 (16,786,786,770 ns, 16.10%)</title><rect x="124.4" y="429" width="189.9" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="127.37" y="439.5" >ip_finish_output2</text>
+</g>
+<g >
+<title>ip_local_deliver_finish (13,087,087,074 ns, 12.55%)</title><rect x="139.2" y="221" width="148.1" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="142.23" y="231.5" >ip_local_deliver_f..</text>
+</g>
+<g >
+<title>malloc (50,050,050 ns, 0.05%)</title><rect x="1128.1" y="749" width="0.6" height="15.0" fill="rgb(238,112,36)" rx="2" ry="2" />
+<text  x="1131.11" y="759.5" ></text>
+</g>
+<g >
+<title>coreshard::cmd::(anonymous namespace)::get_command (4,381,381,377 ns, 4.20%)</title><rect x="483.8" y="701" width="49.6" height="15.0" fill="rgb(254,133,54)" rx="2" ry="2" />
+<text  x="486.80" y="711.5" >cores..</text>
+</g>
+<g >
+<title>tcp_v4_rcv (12,784,784,772 ns, 12.26%)</title><rect x="142.5" y="189" width="144.7" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="145.54" y="199.5" >tcp_v4_rcv</text>
+</g>
+<g >
+<title>tcp_update_pacing_rate (52,052,052 ns, 0.05%)</title><rect x="178.3" y="125" width="0.6" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="181.29" y="135.5" ></text>
+</g>
+<g >
+<title>skb_clone (127,127,127 ns, 0.12%)</title><rect x="319.0" y="525" width="1.4" height="15.0" fill="rgb(236,143,34)" rx="2" ry="2" />
+<text  x="321.99" y="535.5" ></text>
+</g>
+<g >
+<title>__ip_queue_xmit (1,104,104,103 ns, 1.06%)</title><rect x="458.8" y="477" width="12.5" height="15.0" fill="rgb(236,125,34)" rx="2" ry="2" />
+<text  x="461.78" y="487.5" ></text>
+</g>
+<g >
+<title>__napi_poll (2,705,705,703 ns, 2.59%)</title><rect x="358.6" y="333" width="30.6" height="15.0" fill="rgb(236,148,34)" rx="2" ry="2" />
+<text  x="361.59" y="343.5" >__..</text>
+</g>
+<g >
+<title>coreshard::store::Store::find (4,287,287,283 ns, 4.11%)</title><rect x="484.9" y="685" width="48.5" height="15.0" fill="rgb(248,133,48)" rx="2" ry="2" />
+<text  x="487.87" y="695.5" >core..</text>
+</g>
+<g >
+<title>__local_bh_enable_ip (807,807,807 ns, 0.77%)</title><rect x="460.2" y="365" width="9.2" height="15.0" fill="rgb(236,154,34)" rx="2" ry="2" />
+<text  x="463.23" y="375.5" ></text>
+</g>
+<g >
+<title>__GI___pthread_enable_asynccancel (102,102,102 ns, 0.10%)</title><rect x="404.2" y="733" width="1.2" height="15.0" fill="rgb(236,119,34)" rx="2" ry="2" />
+<text  x="407.23" y="743.5" ></text>
+</g>
+<g >
+<title>_int_malloc (597,597,597 ns, 0.57%)</title><rect x="594.6" y="653" width="6.8" height="15.0" fill="rgb(238,153,36)" rx="2" ry="2" />
+<text  x="597.61" y="663.5" ></text>
+</g>
+<g >
+<title>ip_finish_output (994,994,994 ns, 0.95%)</title><rect x="459.6" y="429" width="11.2" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="462.55" y="439.5" ></text>
+</g>
+<g >
+<title>skb_page_frag_refill (219,219,219 ns, 0.21%)</title><rect x="106.6" y="573" width="2.5" height="15.0" fill="rgb(236,143,34)" rx="2" ry="2" />
+<text  x="109.61" y="583.5" ></text>
+</g>
+<g >
+<title>simple_copy_to_iter (897,897,897 ns, 0.86%)</title><rect x="444.8" y="541" width="10.1" height="15.0" fill="rgb(236,156,34)" rx="2" ry="2" />
+<text  x="447.78" y="551.5" ></text>
+</g>
+<g >
+<title>__memmove_avx_unaligned_erms (54,054,054 ns, 0.05%)</title><rect x="585.5" y="701" width="0.6" height="15.0" fill="rgb(231,151,28)" rx="2" ry="2" />
+<text  x="588.53" y="711.5" ></text>
+</g>
+<g >
+<title>coreshard::store::Store::insert_or_assign (769,769,769 ns, 0.74%)</title><rect x="1070.0" y="701" width="8.7" height="15.0" fill="rgb(244,133,43)" rx="2" ry="2" />
+<text  x="1072.99" y="711.5" ></text>
+</g>
+<g >
+<title>__virt_addr_valid (88,088,088 ns, 0.08%)</title><rect x="447.4" y="509" width="1.0" height="15.0" fill="rgb(236,122,34)" rx="2" ry="2" />
+<text  x="450.41" y="519.5" ></text>
+</g>
+<g >
+<title>coreshard::server::Connection::flush (24,143,143,119 ns, 23.15%)</title><rect x="74.1" y="749" width="273.2" height="15.0" fill="rgb(236,133,34)" rx="2" ry="2" />
+<text  x="77.07" y="759.5" >coreshard::server::Connection::flush</text>
+</g>
+<g >
+<title>__tcp_send_ack.part.0 (1,235,235,234 ns, 1.18%)</title><rect x="457.5" y="525" width="14.0" height="15.0" fill="rgb(236,128,34)" rx="2" ry="2" />
+<text  x="460.55" y="535.5" ></text>
+</g>
+<g >
+<title>tcp_rcv_established (11,486,486,475 ns, 11.02%)</title><rect x="157.1" y="157" width="129.9" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="160.05" y="167.5" >tcp_rcv_establis..</text>
+</g>
+<g >
+<title>__x64_sys_read (593,593,593 ns, 0.57%)</title><rect x="764.0" y="685" width="6.7" height="15.0" fill="rgb(236,154,34)" rx="2" ry="2" />
+<text  x="766.96" y="695.5" ></text>
+</g>
+<g >
+<title>operator delete (102,102,102 ns, 0.10%)</title><rect x="847.3" y="749" width="1.2" height="15.0" fill="rgb(243,195,42)" rx="2" ry="2" />
+<text  x="850.33" y="759.5" ></text>
+</g>
+<g >
+<title>coreshard::msg::Mailbox::clear (848,848,848 ns, 0.81%)</title><rect x="761.2" y="765" width="9.6" height="15.0" fill="rgb(234,133,32)" rx="2" ry="2" />
+<text  x="764.16" y="775.5" ></text>
+</g>
+<g >
+<title>tcp_mstamp_refresh (85,085,085 ns, 0.08%)</title><rect x="283.7" y="141" width="0.9" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="286.68" y="151.5" ></text>
+</g>
+<g >
+<title>std::_Hashtable&lt;unsigned long, std::pair&lt;unsigned long const, coreshard::server::EventLoop::Watched&gt;, std::allocator&lt;std::pair&lt;unsigned long const, coreshard::server::EventLoop::Watched&gt; &gt;, std::__detail::_Select1st, std::equal_to&lt;unsigned long&gt;, std::hash&lt;unsigned long&gt;, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits&lt;false, false, true&gt; &gt;::find (189,189,189 ns, 0.18%)</title><rect x="1182.2" y="781" width="2.1" height="15.0" fill="rgb(248,146,48)" rx="2" ry="2" />
+<text  x="1185.16" y="791.5" ></text>
+</g>
+<g >
+<title>_int_free (1,352,352,351 ns, 1.30%)</title><rect x="745.6" y="749" width="15.3" height="15.0" fill="rgb(246,153,46)" rx="2" ry="2" />
+<text  x="748.61" y="759.5" ></text>
+</g>
+<g >
+<title>__memmove_avx_unaligned_erms (1,518,518,517 ns, 1.46%)</title><rect x="783.6" y="733" width="17.2" height="15.0" fill="rgb(231,151,28)" rx="2" ry="2" />
+<text  x="786.59" y="743.5" ></text>
+</g>
+<g >
+<title>coreshard::server::Connection::commit_reply (1,487,487,486 ns, 1.43%)</title><rect x="584.7" y="717" width="16.9" height="15.0" fill="rgb(240,133,39)" rx="2" ry="2" />
+<text  x="587.74" y="727.5" ></text>
+</g>
+<g >
+<title>__mod_timer (145,145,145 ns, 0.14%)</title><rect x="326.0" y="477" width="1.6" height="15.0" fill="rgb(236,151,34)" rx="2" ry="2" />
+<text  x="329.00" y="487.5" ></text>
+</g>
+<g >
+<title>selinux_ip_output (45,045,045 ns, 0.04%)</title><rect x="121.0" y="461" width="0.5" height="15.0" fill="rgb(236,179,34)" rx="2" ry="2" />
+<text  x="124.02" y="471.5" ></text>
+</g>
+<g >
+<title>__x64_sys_epoll_wait (2,777,777,775 ns, 2.66%)</title><rect x="1147.7" y="717" width="31.5" height="15.0" fill="rgb(236,154,34)" rx="2" ry="2" />
+<text  x="1150.75" y="727.5" >__..</text>
+</g>
+<g >
+<title>dev_hard_start_xmit (89,089,089 ns, 0.09%)</title><rect x="469.4" y="365" width="1.0" height="15.0" fill="rgb(236,187,34)" rx="2" ry="2" />
+<text  x="472.37" y="375.5" ></text>
+</g>
+<g >
+<title>fdget (233,233,233 ns, 0.22%)</title><rect x="421.0" y="637" width="2.6" height="15.0" fill="rgb(236,186,34)" rx="2" ry="2" />
+<text  x="424.00" y="647.5" ></text>
+</g>
+<g >
+<title>tcp_push (3,913,913,910 ns, 3.75%)</title><rect x="353.7" y="605" width="44.3" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="356.70" y="615.5" >tcp_..</text>
+</g>
+<g >
+<title>__do_softirq (793,793,793 ns, 0.76%)</title><rect x="460.4" y="333" width="9.0" height="15.0" fill="rgb(236,141,34)" rx="2" ry="2" />
+<text  x="463.39" y="343.5" ></text>
+</g>
+<g >
+<title>coreshard::store::Store::insert_or_assign (312,312,312 ns, 0.30%)</title><rect x="533.8" y="669" width="3.5" height="15.0" fill="rgb(244,133,43)" rx="2" ry="2" />
+<text  x="536.79" y="679.5" ></text>
+</g>
+<g >
+<title>XXH_INLINE_XXH3_64bits (55,055,055 ns, 0.05%)</title><rect x="485.1" y="669" width="0.7" height="15.0" fill="rgb(233,165,31)" rx="2" ry="2" />
+<text  x="488.13" y="679.5" ></text>
+</g>
+<g >
+<title>__copy_skb_header (52,052,052 ns, 0.05%)</title><rect x="319.8" y="509" width="0.6" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="322.84" y="519.5" ></text>
+</g>
+<g >
+<title>finish_task_switch.isra.0 (652,652,652 ns, 0.63%)</title><rect x="1171.7" y="621" width="7.4" height="15.0" fill="rgb(236,177,34)" rx="2" ry="2" />
+<text  x="1174.68" y="631.5" ></text>
+</g>
+<g >
+<title>sock_def_readable (1,665,665,664 ns, 1.60%)</title><rect x="368.4" y="141" width="18.8" height="15.0" fill="rgb(236,175,34)" rx="2" ry="2" />
+<text  x="371.37" y="151.5" ></text>
+</g>
+<g >
+<title>coreshard::server::ShardDispatcher::send_request (3,447,447,444 ns, 3.31%)</title><rect x="645.8" y="685" width="39.0" height="15.0" fill="rgb(235,133,33)" rx="2" ry="2" />
+<text  x="648.77" y="695.5" >cor..</text>
+</g>
+<g >
+<title>selinux_parse_skb.constprop.0 (49,049,049 ns, 0.05%)</title><rect x="315.0" y="413" width="0.6" height="15.0" fill="rgb(236,179,34)" rx="2" ry="2" />
+<text  x="318.04" y="423.5" ></text>
+</g>
+<g >
+<title>__schedule (665,665,665 ns, 0.64%)</title><rect x="1171.5" y="637" width="7.6" height="15.0" fill="rgb(236,132,34)" rx="2" ry="2" />
+<text  x="1174.54" y="647.5" ></text>
+</g>
+<g >
+<title>do_syscall_64 (23,533,533,510 ns, 22.57%)</title><rect x="80.8" y="701" width="266.3" height="15.0" fill="rgb(236,189,34)" rx="2" ry="2" />
+<text  x="83.79" y="711.5" >do_syscall_64</text>
+</g>
+<g >
+<title>coreshard::server::Connection::deliver (75,075,075 ns, 0.07%)</title><rect x="770.9" y="765" width="0.9" height="15.0" fill="rgb(238,133,37)" rx="2" ry="2" />
+<text  x="773.92" y="775.5" ></text>
+</g>
+<g >
+<title>selinux_socket_recvmsg (135,135,135 ns, 0.13%)</title><rect x="475.2" y="605" width="1.5" height="15.0" fill="rgb(236,179,34)" rx="2" ry="2" />
+<text  x="478.21" y="615.5" ></text>
+</g>
+<g >
+<title>__local_bh_enable_ip (15,510,510,495 ns, 14.87%)</title><rect x="129.5" y="397" width="175.5" height="15.0" fill="rgb(236,154,34)" rx="2" ry="2" />
+<text  x="132.46" y="407.5" >__local_bh_enable_ip</text>
+</g>
+<g >
+<title>operator new (98,098,098 ns, 0.09%)</title><rect x="1135.6" y="765" width="1.1" height="15.0" fill="rgb(235,195,33)" rx="2" ry="2" />
+<text  x="1138.58" y="775.5" ></text>
+</g>
+<g >
+<title>_raw_spin_unlock_irq (119,119,119 ns, 0.11%)</title><rect x="1155.6" y="653" width="1.4" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="1158.64" y="663.5" ></text>
+</g>
+<g >
+<title>coreshard::RealClock::now_ms (50,050,050 ns, 0.05%)</title><rect x="483.2" y="701" width="0.6" height="15.0" fill="rgb(227,133,24)" rx="2" ry="2" />
+<text  x="486.24" y="711.5" ></text>
+</g>
+<g >
+<title>kfree_skbmem (161,161,161 ns, 0.15%)</title><rect x="298.4" y="285" width="1.8" height="15.0" fill="rgb(236,139,34)" rx="2" ry="2" />
+<text  x="301.38" y="295.5" ></text>
+</g>
+<g >
+<title>validate_xmit_skb (112,112,112 ns, 0.11%)</title><rect x="312.6" y="397" width="1.3" height="15.0" fill="rgb(236,120,34)" rx="2" ry="2" />
+<text  x="315.63" y="407.5" ></text>
+</g>
+<g >
+<title>__kfree_skb (71,071,071 ns, 0.07%)</title><rect x="464.9" y="93" width="0.8" height="15.0" fill="rgb(236,119,34)" rx="2" ry="2" />
+<text  x="467.86" y="103.5" ></text>
+</g>
+<g >
+<title>eventfd_write (3,081,081,078 ns, 2.95%)</title><rect x="31.7" y="637" width="34.9" height="15.0" fill="rgb(236,165,34)" rx="2" ry="2" />
+<text  x="34.73" y="647.5" >ev..</text>
+</g>
+<g >
+<title>coreshard::resp::Parser::parse (2,867,867,865 ns, 2.75%)</title><rect x="551.9" y="717" width="32.4" height="15.0" fill="rgb(243,133,42)" rx="2" ry="2" />
+<text  x="554.88" y="727.5" >co..</text>
+</g>
+<g >
+<title>_int_malloc (94,094,094 ns, 0.09%)</title><rect x="1134.3" y="717" width="1.1" height="15.0" fill="rgb(238,153,36)" rx="2" ry="2" />
+<text  x="1137.35" y="727.5" ></text>
+</g>
+<g >
+<title>malloc (547,547,547 ns, 0.53%)</title><rect x="1129.2" y="733" width="6.2" height="15.0" fill="rgb(238,112,36)" rx="2" ry="2" />
+<text  x="1132.23" y="743.5" ></text>
+</g>
+<g >
+<title>rw_verify_area (98,098,098 ns, 0.09%)</title><rect x="66.6" y="637" width="1.1" height="15.0" fill="rgb(236,117,34)" rx="2" ry="2" />
+<text  x="69.59" y="647.5" ></text>
+</g>
+<g >
+<title>kfree (134,134,134 ns, 0.13%)</title><rect x="174.3" y="77" width="1.5" height="15.0" fill="rgb(236,139,34)" rx="2" ry="2" />
+<text  x="177.26" y="87.5" ></text>
+</g>
+<g >
+<title>coreshard::msg::Mailbox::ring (71,071,071 ns, 0.07%)</title><rect x="1118.9" y="749" width="0.8" height="15.0" fill="rgb(243,133,42)" rx="2" ry="2" />
+<text  x="1121.88" y="759.5" ></text>
+</g>
+<g >
+<title>tcp_write_xmit (19,502,502,483 ns, 18.70%)</title><rect x="110.5" y="557" width="220.7" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="113.51" y="567.5" >tcp_write_xmit</text>
+</g>
+<g >
+<title>release_sock (143,143,143 ns, 0.14%)</title><rect x="94.2" y="605" width="1.6" height="15.0" fill="rgb(236,187,34)" rx="2" ry="2" />
+<text  x="97.19" y="615.5" ></text>
+</g>
+<g >
+<title>kmem_cache_free (124,124,124 ns, 0.12%)</title><rect x="170.7" y="93" width="1.4" height="15.0" fill="rgb(236,107,34)" rx="2" ry="2" />
+<text  x="173.70" y="103.5" ></text>
+</g>
+<g >
+<title>operator new (2,229,229,227 ns, 2.14%)</title><rect x="659.6" y="669" width="25.2" height="15.0" fill="rgb(235,195,33)" rx="2" ry="2" />
+<text  x="662.56" y="679.5" >o..</text>
+</g>
+<g >
+<title>napi_consume_skb (104,104,104 ns, 0.10%)</title><rect x="468.0" y="269" width="1.2" height="15.0" fill="rgb(236,171,34)" rx="2" ry="2" />
+<text  x="471.02" y="279.5" ></text>
+</g>
+<g >
+<title>__wake_up_sync_key (8,168,168,160 ns, 7.83%)</title><rect x="190.3" y="109" width="92.4" height="15.0" fill="rgb(236,119,34)" rx="2" ry="2" />
+<text  x="193.28" y="119.5" >__wake_up_s..</text>
+</g>
+<g >
+<title>__slab_free.isra.0 (100,100,100 ns, 0.10%)</title><rect x="171.0" y="77" width="1.1" height="15.0" fill="rgb(236,132,34)" rx="2" ry="2" />
+<text  x="173.97" y="87.5" ></text>
+</g>
+<g >
+<title>coreshard::msg::Outbox::send (722,722,722 ns, 0.69%)</title><rect x="1119.7" y="749" width="8.2" height="15.0" fill="rgb(251,133,51)" rx="2" ry="2" />
+<text  x="1122.68" y="759.5" ></text>
+</g>
+<g >
+<title>loopback_xmit (111,111,111 ns, 0.11%)</title><rect x="392.6" y="397" width="1.2" height="15.0" fill="rgb(236,151,34)" rx="2" ry="2" />
+<text  x="395.57" y="407.5" ></text>
+</g>
+<g >
+<title>tcp_data_ready (181,181,181 ns, 0.17%)</title><rect x="366.1" y="141" width="2.0" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="369.09" y="151.5" ></text>
+</g>
+<g >
+<title>ksys_write (3,620,620,617 ns, 3.47%)</title><rect x="26.8" y="669" width="40.9" height="15.0" fill="rgb(236,145,34)" rx="2" ry="2" />
+<text  x="29.75" y="679.5" >ksy..</text>
+</g>
+<g >
+<title>security_file_permission (90,090,090 ns, 0.09%)</title><rect x="769.4" y="621" width="1.0" height="15.0" fill="rgb(236,170,34)" rx="2" ry="2" />
+<text  x="772.42" y="631.5" ></text>
+</g>
+<g >
+<title>ip_local_deliver_finish (500,500,500 ns, 0.48%)</title><rect x="461.2" y="189" width="5.7" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="464.19" y="199.5" ></text>
+</g>
+<g >
+<title>_raw_spin_unlock_irq (330,330,330 ns, 0.32%)</title><rect x="290.4" y="285" width="3.8" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="293.44" y="295.5" ></text>
+</g>
+<g >
+<title>void std::deque&lt;coreshard::server::Connection::ReplySlot, std::allocator&lt;coreshard::server::Connection::ReplySlot&gt; &gt;::_M_push_back_aux&lt;&gt; (816,816,816 ns, 0.78%)</title><rect x="636.3" y="653" width="9.3" height="15.0" fill="rgb(246,131,45)" rx="2" ry="2" />
+<text  x="639.32" y="663.5" ></text>
+</g>
+<g >
+<title>__ip_local_out (210,210,210 ns, 0.20%)</title><rect x="119.2" y="477" width="2.3" height="15.0" fill="rgb(236,125,34)" rx="2" ry="2" />
+<text  x="122.15" y="487.5" ></text>
+</g>
+<g >
+<title>__ip_finish_output (978,978,978 ns, 0.94%)</title><rect x="459.7" y="413" width="11.0" height="15.0" fill="rgb(236,125,34)" rx="2" ry="2" />
+<text  x="462.66" y="423.5" ></text>
+</g>
+<g >
+<title>operator new (603,603,603 ns, 0.58%)</title><rect x="638.7" y="637" width="6.9" height="15.0" fill="rgb(235,195,33)" rx="2" ry="2" />
+<text  x="641.73" y="647.5" ></text>
+</g>
+<g >
+<title>__raw_callee_save___pv_queued_spin_unlock (45,045,045 ns, 0.04%)</title><rect x="150.2" y="157" width="0.6" height="15.0" fill="rgb(236,135,34)" rx="2" ry="2" />
+<text  x="153.24" y="167.5" ></text>
+</g>
+<g >
+<title>enqueue_to_backlog (45,045,045 ns, 0.04%)</title><rect x="392.8" y="349" width="0.5" height="15.0" fill="rgb(236,205,34)" rx="2" ry="2" />
+<text  x="395.76" y="359.5" ></text>
+</g>
+<g >
+<title>__mod_timer (53,053,053 ns, 0.05%)</title><rect x="161.0" y="77" width="0.6" height="15.0" fill="rgb(236,151,34)" rx="2" ry="2" />
+<text  x="164.02" y="87.5" ></text>
+</g>
+<g >
+<title>kmalloc_reserve (246,246,246 ns, 0.24%)</title><rect x="338.1" y="557" width="2.8" height="15.0" fill="rgb(236,120,34)" rx="2" ry="2" />
+<text  x="341.08" y="567.5" ></text>
+</g>
+<g >
+<title>coreshard::store::Dict::lookup (11,381,381,370 ns, 10.91%)</title><rect x="940.7" y="701" width="128.8" height="15.0" fill="rgb(236,133,34)" rx="2" ry="2" />
+<text  x="943.74" y="711.5" >coreshard::store..</text>
+</g>
+<g >
+<title>coreshard::resp::(anonymous namespace)::read_length (66,066,066 ns, 0.06%)</title><rect x="553.2" y="701" width="0.7" height="15.0" fill="rgb(236,133,34)" rx="2" ry="2" />
+<text  x="556.17" y="711.5" ></text>
+</g>
+<g >
+<title>selinux_ip_postroute (272,272,272 ns, 0.26%)</title><rect x="314.5" y="445" width="3.1" height="15.0" fill="rgb(236,179,34)" rx="2" ry="2" />
+<text  x="317.49" y="455.5" ></text>
+</g>
+<g >
+<title>coreshard::cmd::(anonymous namespace)::get_command (12,230,230,218 ns, 11.73%)</title><rect x="931.4" y="733" width="138.4" height="15.0" fill="rgb(254,133,54)" rx="2" ry="2" />
+<text  x="934.38" y="743.5" >coreshard::cmd::(..</text>
+</g>
+<g >
+<title>loopback_xmit (555,555,555 ns, 0.53%)</title><rect x="305.5" y="381" width="6.3" height="15.0" fill="rgb(236,151,34)" rx="2" ry="2" />
+<text  x="308.52" y="391.5" ></text>
+</g>
+<g >
+<title>skb_release_data (323,323,323 ns, 0.31%)</title><rect x="172.1" y="109" width="3.7" height="15.0" fill="rgb(236,143,34)" rx="2" ry="2" />
+<text  x="175.12" y="119.5" ></text>
+</g>
+<g >
+<title>tcp_sendmsg_locked (21,886,886,865 ns, 20.99%)</title><rect x="96.6" y="605" width="247.7" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="99.61" y="615.5" >tcp_sendmsg_locked</text>
+</g>
+<g >
+<title>_raw_spin_unlock_irq (246,246,246 ns, 0.24%)</title><rect x="1165.3" y="653" width="2.8" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="1168.33" y="663.5" ></text>
+</g>
+<g >
+<title>coreshard::cmd::(anonymous namespace)::set_command (811,811,811 ns, 0.78%)</title><rect x="1069.8" y="733" width="9.2" height="15.0" fill="rgb(254,133,54)" rx="2" ry="2" />
+<text  x="1072.78" y="743.5" ></text>
+</g>
+<g >
+<title>std::chrono::_V2::system_clock::now (94,094,094 ns, 0.09%)</title><rect x="1184.3" y="781" width="1.1" height="15.0" fill="rgb(236,146,35)" rx="2" ry="2" />
+<text  x="1187.30" y="791.5" ></text>
+</g>
+<g >
+<title>__alloc_skb (834,834,834 ns, 0.80%)</title><rect x="333.5" y="573" width="9.4" height="15.0" fill="rgb(236,151,34)" rx="2" ry="2" />
+<text  x="336.47" y="583.5" ></text>
+</g>
+<g >
+<title>lock_sock_nested (106,106,106 ns, 0.10%)</title><rect x="93.0" y="605" width="1.2" height="15.0" fill="rgb(236,151,34)" rx="2" ry="2" />
+<text  x="95.98" y="615.5" ></text>
+</g>
+<g >
+<title>__netif_receive_skb (2,644,644,642 ns, 2.54%)</title><rect x="358.7" y="301" width="30.0" height="15.0" fill="rgb(236,148,34)" rx="2" ry="2" />
+<text  x="361.75" y="311.5" >__..</text>
+</g>
+<g >
+<title>tcp_v4_rcv (475,475,475 ns, 0.46%)</title><rect x="461.4" y="157" width="5.4" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="464.42" y="167.5" ></text>
+</g>
+<g >
+<title>__inet_lookup_established (63,063,063 ns, 0.06%)</title><rect x="360.5" y="189" width="0.7" height="15.0" fill="rgb(236,125,34)" rx="2" ry="2" />
+<text  x="363.48" y="199.5" ></text>
+</g>
+<g >
+<title>sock_def_readable (178,178,178 ns, 0.17%)</title><rect x="366.1" y="125" width="2.0" height="15.0" fill="rgb(236,175,34)" rx="2" ry="2" />
+<text  x="369.12" y="135.5" ></text>
+</g>
+<g >
+<title>__netif_receive_skb_one_core (558,558,558 ns, 0.54%)</title><rect x="460.9" y="237" width="6.3" height="15.0" fill="rgb(236,148,34)" rx="2" ry="2" />
+<text  x="463.89" y="247.5" ></text>
+</g>
+<g >
+<title>alloc_pages_mpol (150,150,150 ns, 0.14%)</title><rect x="107.4" y="541" width="1.7" height="15.0" fill="rgb(236,128,34)" rx="2" ry="2" />
+<text  x="110.39" y="551.5" ></text>
+</g>
+<g >
+<title>tcp_stream_alloc_skb (967,967,967 ns, 0.93%)</title><rect x="333.3" y="589" width="11.0" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="336.31" y="599.5" ></text>
+</g>
+<g >
+<title>fput (67,067,067 ns, 0.06%)</title><rect x="423.6" y="637" width="0.8" height="15.0" fill="rgb(236,174,34)" rx="2" ry="2" />
+<text  x="426.64" y="647.5" ></text>
+</g>
+<g >
+<title>__netif_receive_skb_core.constprop.0 (134,134,134 ns, 0.13%)</title><rect x="136.8" y="253" width="1.5" height="15.0" fill="rgb(236,148,34)" rx="2" ry="2" />
+<text  x="139.77" y="263.5" ></text>
+</g>
+<g >
+<title>epoll_wait (3,243,243,240 ns, 3.11%)</title><rect x="1142.6" y="781" width="36.7" height="15.0" fill="rgb(237,202,35)" rx="2" ry="2" />
+<text  x="1145.58" y="791.5" >epo..</text>
+</g>
+<g >
+<title>kfree_skbmem (153,153,153 ns, 0.15%)</title><rect x="170.4" y="109" width="1.7" height="15.0" fill="rgb(236,139,34)" rx="2" ry="2" />
+<text  x="173.37" y="119.5" ></text>
+</g>
+<g >
+<title>handle_softirqs (3,041,041,038 ns, 2.92%)</title><rect x="358.0" y="365" width="34.4" height="15.0" fill="rgb(236,146,34)" rx="2" ry="2" />
+<text  x="361.01" y="375.5" >ha..</text>
+</g>
+<g >
+<title>avc_has_perm (128,128,128 ns, 0.12%)</title><rect x="315.6" y="397" width="1.5" height="15.0" fill="rgb(236,123,34)" rx="2" ry="2" />
+<text  x="318.61" y="407.5" ></text>
+</g>
+<g >
+<title>skb_free_head (70,070,070 ns, 0.07%)</title><rect x="303.0" y="269" width="0.8" height="15.0" fill="rgb(236,143,34)" rx="2" ry="2" />
+<text  x="305.97" y="279.5" ></text>
+</g>
+<g >
+<title>_raw_spin_unlock_irqrestore (722,722,722 ns, 0.69%)</title><rect x="180.0" y="77" width="8.1" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="182.97" y="87.5" ></text>
+</g>
+<g >
+<title>__raw_callee_save___pv_queued_spin_unlock (83,083,083 ns, 0.08%)</title><rect x="429.6" y="557" width="1.0" height="15.0" fill="rgb(236,135,34)" rx="2" ry="2" />
+<text  x="432.62" y="567.5" ></text>
+</g>
+<g >
+<title>x64_sys_call (4,495,495,491 ns, 4.31%)</title><rect x="350.0" y="701" width="50.9" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="353.05" y="711.5" >x64_s..</text>
+</g>
+<g >
+<title>tcp_data_ready (8,296,296,288 ns, 7.96%)</title><rect x="188.8" y="141" width="93.9" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="191.83" y="151.5" >tcp_data_re..</text>
+</g>
+<g >
+<title>tcp_sendmsg (22,457,457,435 ns, 21.54%)</title><rect x="90.7" y="621" width="254.1" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="93.70" y="631.5" >tcp_sendmsg</text>
+</g>
+<g >
+<title>_int_malloc (100,100,100 ns, 0.10%)</title><rect x="589.5" y="637" width="1.1" height="15.0" fill="rgb(238,153,36)" rx="2" ry="2" />
+<text  x="592.50" y="647.5" ></text>
+</g>
+<g >
+<title>__check_object_size (313,313,313 ns, 0.30%)</title><rect x="444.9" y="525" width="3.5" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="447.86" y="535.5" ></text>
+</g>
+<g >
+<title>__x64_sys_write (3,637,637,634 ns, 3.49%)</title><rect x="26.6" y="685" width="41.1" height="15.0" fill="rgb(236,154,34)" rx="2" ry="2" />
+<text  x="29.57" y="695.5" >__x..</text>
+</g>
+<g >
+<title>coreshard::cmd::lookup (1,573,573,572 ns, 1.51%)</title><rect x="608.7" y="701" width="17.9" height="15.0" fill="rgb(236,133,34)" rx="2" ry="2" />
+<text  x="611.74" y="711.5" ></text>
+</g>
+<g >
+<title>ip_local_out (17,634,634,617 ns, 16.91%)</title><rect x="118.8" y="493" width="199.5" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="121.75" y="503.5" >ip_local_out</text>
+</g>
+<g >
+<title>tcp_write_xmit (3,880,880,877 ns, 3.72%)</title><rect x="354.0" y="573" width="44.0" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="357.04" y="583.5" >tcp_..</text>
+</g>
+<g >
+<title>_raw_spin_unlock_irqrestore (1,646,646,645 ns, 1.58%)</title><rect x="368.6" y="109" width="18.6" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="371.56" y="119.5" ></text>
+</g>
+<g >
+<title>entry_SYSCALL_64_after_hwframe (3,960,960,957 ns, 3.80%)</title><rect x="23.2" y="733" width="44.8" height="15.0" fill="rgb(236,196,34)" rx="2" ry="2" />
+<text  x="26.16" y="743.5" >entr..</text>
+</g>
+<g >
+<title>coreshard::server::ShardKeyspace::insert_or_assign (337,337,337 ns, 0.32%)</title><rect x="533.7" y="685" width="3.8" height="15.0" fill="rgb(244,133,43)" rx="2" ry="2" />
+<text  x="536.66" y="695.5" ></text>
+</g>
+<g >
+<title>__skb_datagram_iter (1,245,245,244 ns, 1.19%)</title><rect x="440.8" y="557" width="14.1" height="15.0" fill="rgb(236,132,34)" rx="2" ry="2" />
+<text  x="443.85" y="567.5" ></text>
+</g>
+<g >
+<title>operator new (576,576,576 ns, 0.55%)</title><rect x="1128.9" y="749" width="6.5" height="15.0" fill="rgb(235,195,33)" rx="2" ry="2" />
+<text  x="1131.90" y="759.5" ></text>
+</g>
+<g >
+<title>coreshard::msg::SpscQueue&lt;std::variant&lt;std::unique_ptr&lt;coreshard::msg::Request, std::default_delete&lt;coreshard::msg::Request&gt; &gt;, std::unique_ptr&lt;coreshard::msg::Response, std::default_delete&lt;coreshard::msg::Response&gt; &gt; &gt; &gt;::try_push (625,625,625 ns, 0.60%)</title><rect x="1120.8" y="733" width="7.1" height="15.0" fill="rgb(236,133,34)" rx="2" ry="2" />
+<text  x="1123.78" y="743.5" ></text>
+</g>
+<g >
+<title>ep_start_scan (249,249,249 ns, 0.24%)</title><rect x="1165.3" y="669" width="2.8" height="15.0" fill="rgb(236,176,34)" rx="2" ry="2" />
+<text  x="1168.29" y="679.5" ></text>
+</g>
+<g >
+<title>security_sock_rcv_skb (152,152,152 ns, 0.15%)</title><rect x="151.8" y="157" width="1.7" height="15.0" fill="rgb(236,170,34)" rx="2" ry="2" />
+<text  x="154.76" y="167.5" ></text>
+</g>
+<g >
+<title>rb_first (75,075,075 ns, 0.07%)</title><rect x="163.4" y="141" width="0.8" height="15.0" fill="rgb(236,112,34)" rx="2" ry="2" />
+<text  x="166.38" y="151.5" ></text>
+</g>
+<g >
+<title>malloc (75,075,075 ns, 0.07%)</title><rect x="684.8" y="685" width="0.8" height="15.0" fill="rgb(238,112,36)" rx="2" ry="2" />
+<text  x="687.79" y="695.5" ></text>
+</g>
+<g >
+<title>net_rx_action (2,982,982,980 ns, 2.86%)</title><rect x="358.4" y="349" width="33.8" height="15.0" fill="rgb(236,194,34)" rx="2" ry="2" />
+<text  x="361.40" y="359.5" >ne..</text>
+</g>
+<g >
+<title>__netif_receive_skb_one_core (2,637,637,635 ns, 2.53%)</title><rect x="358.8" y="285" width="29.8" height="15.0" fill="rgb(236,148,34)" rx="2" ry="2" />
+<text  x="361.79" y="295.5" >__..</text>
+</g>
+<g >
+<title>mod_timer (81,081,081 ns, 0.08%)</title><rect x="329.5" y="509" width="0.9" height="15.0" fill="rgb(236,140,34)" rx="2" ry="2" />
+<text  x="332.49" y="519.5" ></text>
+</g>
+<g >
+<title>inet_sendmsg (22,551,551,529 ns, 21.63%)</title><rect x="89.7" y="637" width="255.2" height="15.0" fill="rgb(236,173,34)" rx="2" ry="2" />
+<text  x="92.70" y="647.5" >inet_sendmsg</text>
+</g>
+<g >
+<title>sock_rfree (169,169,169 ns, 0.16%)</title><rect x="455.0" y="573" width="1.9" height="15.0" fill="rgb(236,175,34)" rx="2" ry="2" />
+<text  x="457.98" y="583.5" ></text>
+</g>
+<g >
+<title>void std::deque&lt;coreshard::server::Connection::ReplySlot, std::allocator&lt;coreshard::server::Connection::ReplySlot&gt; &gt;::_M_push_back_aux&lt;&gt; (247,247,247 ns, 0.24%)</title><rect x="587.9" y="685" width="2.8" height="15.0" fill="rgb(246,131,45)" rx="2" ry="2" />
+<text  x="590.87" y="695.5" ></text>
+</g>
+<g >
+<title>__GI___pthread_disable_asynccancel (58,058,058 ns, 0.06%)</title><rect x="12.7" y="781" width="0.7" height="15.0" fill="rgb(236,119,34)" rx="2" ry="2" />
+<text  x="15.73" y="791.5" ></text>
+</g>
+<g >
+<title>_raw_spin_lock_bh (166,166,166 ns, 0.16%)</title><rect x="91.0" y="605" width="1.9" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="94.00" y="615.5" ></text>
+</g>
+<g >
+<title>tcp_send_mss (166,166,166 ns, 0.16%)</title><rect x="331.4" y="589" width="1.9" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="334.43" y="599.5" ></text>
+</g>
+<g >
+<title>process_backlog (591,591,591 ns, 0.57%)</title><rect x="460.8" y="269" width="6.7" height="15.0" fill="rgb(236,184,34)" rx="2" ry="2" />
+<text  x="463.81" y="279.5" ></text>
+</g>
+<g >
+<title>__alloc_skb (77,077,077 ns, 0.07%)</title><rect x="457.6" y="509" width="0.9" height="15.0" fill="rgb(236,151,34)" rx="2" ry="2" />
+<text  x="460.63" y="519.5" ></text>
+</g>
+<g >
+<title>fput (81,081,081 ns, 0.08%)</title><rect x="1160.0" y="653" width="0.9" height="15.0" fill="rgb(236,174,34)" rx="2" ry="2" />
+<text  x="1162.99" y="663.5" ></text>
+</g>
+<g >
+<title>schedule_hrtimeout_range (717,717,717 ns, 0.69%)</title><rect x="1170.9" y="685" width="8.2" height="15.0" fill="rgb(236,164,34)" rx="2" ry="2" />
+<text  x="1173.95" y="695.5" ></text>
+</g>
+<g >
+<title>ip_local_deliver_finish (2,549,549,547 ns, 2.44%)</title><rect x="359.4" y="237" width="28.8" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="362.37" y="247.5" >ip..</text>
+</g>
+<g >
+<title>coreshard::store::Store::find (12,149,149,137 ns, 11.65%)</title><rect x="932.3" y="717" width="137.5" height="15.0" fill="rgb(248,133,48)" rx="2" ry="2" />
+<text  x="935.30" y="727.5" >coreshard::store:..</text>
+</g>
+<g >
+<title>sock_rfree (111,111,111 ns, 0.11%)</title><rect x="432.1" y="589" width="1.2" height="15.0" fill="rgb(236,175,34)" rx="2" ry="2" />
+<text  x="435.06" y="599.5" ></text>
+</g>
+<g >
+<title>ip_finish_output2 (3,339,339,336 ns, 3.20%)</title><rect x="356.6" y="445" width="37.8" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="359.63" y="455.5" >ip_..</text>
+</g>
+<g >
+<title>__x64_sys_sendto (4,478,478,474 ns, 4.29%)</title><rect x="350.2" y="685" width="50.7" height="15.0" fill="rgb(236,154,34)" rx="2" ry="2" />
+<text  x="353.24" y="695.5" >__x64..</text>
+</g>
+<g >
+<title>coreshard::server::EventLoop::deliver (6,788,788,782 ns, 6.51%)</title><rect x="771.8" y="765" width="76.8" height="15.0" fill="rgb(238,133,37)" rx="2" ry="2" />
+<text  x="774.83" y="775.5" >coreshar..</text>
+</g>
+<g >
+<title>eventfd_read (268,268,268 ns, 0.26%)</title><rect x="766.2" y="637" width="3.0" height="15.0" fill="rgb(236,165,34)" rx="2" ry="2" />
+<text  x="769.15" y="647.5" ></text>
+</g>
+<g >
+<title>selinux_socket_sock_rcv_skb (134,134,134 ns, 0.13%)</title><rect x="152.0" y="141" width="1.5" height="15.0" fill="rgb(236,179,34)" rx="2" ry="2" />
+<text  x="154.97" y="151.5" ></text>
+</g>
+<g >
+<title>ip_local_deliver (2,550,550,548 ns, 2.45%)</title><rect x="359.4" y="253" width="28.8" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="362.36" y="263.5" >ip..</text>
+</g>
+<g >
+<title>__release_sock (68,068,068 ns, 0.07%)</title><rect x="94.4" y="589" width="0.7" height="15.0" fill="rgb(236,135,34)" rx="2" ry="2" />
+<text  x="97.38" y="599.5" ></text>
+</g>
+<g >
+<title>selinux_ip_postroute_compat (60,060,060 ns, 0.06%)</title><rect x="394.5" y="445" width="0.7" height="15.0" fill="rgb(236,179,34)" rx="2" ry="2" />
+<text  x="397.53" y="455.5" ></text>
+</g>
+<g >
+<title>dst_release (86,086,086 ns, 0.08%)</title><rect x="162.1" y="141" width="1.0" height="15.0" fill="rgb(236,179,34)" rx="2" ry="2" />
+<text  x="165.13" y="151.5" ></text>
+</g>
+<g >
+<title>std::thread::_State_impl&lt;std::thread::_Invoker&lt;std::tuple&lt;coreshard::server::Server::start (104,276,276,172 ns, 100.00%)</title><rect x="10.0" y="829" width="1180.0" height="15.0" fill="rgb(239,146,37)" rx="2" ry="2" />
+<text  x="13.00" y="839.5" >std::thread::_State_impl&lt;std::thread::_Invoker&lt;std::tuple&lt;coreshard::server::Server::start</text>
+</g>
+<g >
+<title>__virt_addr_valid (53,053,053 ns, 0.05%)</title><rect x="101.7" y="573" width="0.6" height="15.0" fill="rgb(236,122,34)" rx="2" ry="2" />
+<text  x="104.73" y="583.5" ></text>
+</g>
+<g >
+<title>__tcp_transmit_skb (18,491,491,473 ns, 17.73%)</title><rect x="112.4" y="541" width="209.3" height="15.0" fill="rgb(236,128,34)" rx="2" ry="2" />
+<text  x="115.40" y="551.5" >__tcp_transmit_skb</text>
+</g>
+<g >
+<title>coreshard::cmd::run (6,110,110,104 ns, 5.86%)</title><rect x="482.7" y="717" width="69.2" height="15.0" fill="rgb(243,133,41)" rx="2" ry="2" />
+<text  x="485.74" y="727.5" >coresha..</text>
+</g>
+<g >
+<title>__put_user_nocheck_4 (155,155,155 ns, 0.15%)</title><rect x="1149.1" y="685" width="1.8" height="15.0" fill="rgb(236,141,34)" rx="2" ry="2" />
+<text  x="1152.13" y="695.5" ></text>
+</g>
+<g >
+<title>tcp_rcv_space_adjust (261,261,261 ns, 0.25%)</title><rect x="471.7" y="573" width="3.0" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="474.71" y="583.5" ></text>
+</g>
+<g >
+<title>x64_sys_call (5,213,213,208 ns, 5.00%)</title><rect x="418.9" y="685" width="59.0" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="421.92" y="695.5" >x64_sy..</text>
+</g>
+<g >
+<title>__raw_callee_save___pv_queued_spin_unlock (79,079,079 ns, 0.08%)</title><rect x="431.0" y="557" width="0.9" height="15.0" fill="rgb(236,135,34)" rx="2" ry="2" />
+<text  x="433.96" y="567.5" ></text>
+</g>
+<g >
+<title>x64_sys_call (23,211,211,188 ns, 22.26%)</title><rect x="84.4" y="685" width="262.7" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="87.43" y="695.5" >x64_sys_call</text>
+</g>
+<g >
+<title>net_rx_action (759,759,759 ns, 0.73%)</title><rect x="460.6" y="301" width="8.6" height="15.0" fill="rgb(236,194,34)" rx="2" ry="2" />
+<text  x="463.62" y="311.5" ></text>
+</g>
+<g >
+<title>tcp_v4_do_rcv (66,066,066 ns, 0.06%)</title><rect x="94.4" y="573" width="0.7" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="97.40" y="583.5" ></text>
+</g>
+<g >
+<title>__kfree_skb (482,482,482 ns, 0.46%)</title><rect x="170.3" y="125" width="5.5" height="15.0" fill="rgb(236,119,34)" rx="2" ry="2" />
+<text  x="173.34" y="135.5" ></text>
+</g>
+<g >
+<title>ep_item_poll.isra.0 (733,733,733 ns, 0.70%)</title><rect x="1157.0" y="669" width="8.3" height="15.0" fill="rgb(236,176,34)" rx="2" ry="2" />
+<text  x="1159.99" y="679.5" ></text>
+</g>
+<g >
+<title>tcp_v4_do_rcv (2,305,305,303 ns, 2.21%)</title><rect x="362.0" y="189" width="26.1" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="365.02" y="199.5" >t..</text>
+</g>
+<g >
+<title>__pv_queued_spin_lock_slowpath (54,054,054 ns, 0.05%)</title><rect x="93.0" y="573" width="0.7" height="15.0" fill="rgb(236,141,34)" rx="2" ry="2" />
+<text  x="96.04" y="583.5" ></text>
+</g>
+<g >
+<title>entry_SYSCALL_64_after_hwframe (23,549,549,526 ns, 22.58%)</title><rect x="80.8" y="717" width="266.5" height="15.0" fill="rgb(236,196,34)" rx="2" ry="2" />
+<text  x="83.79" y="727.5" >entry_SYSCALL_64_after_hwframe</text>
+</g>
+<g >
+<title>entry_SYSCALL_64_after_hwframe (700,700,700 ns, 0.67%)</title><rect x="762.8" y="733" width="8.0" height="15.0" fill="rgb(236,196,34)" rx="2" ry="2" />
+<text  x="765.83" y="743.5" ></text>
+</g>
+<g >
+<title>net_rx_action (15,039,039,024 ns, 14.42%)</title><rect x="133.7" y="333" width="170.2" height="15.0" fill="rgb(236,194,34)" rx="2" ry="2" />
+<text  x="136.68" y="343.5" >net_rx_action</text>
+</g>
+<g >
+<title>_raw_spin_unlock_irqrestore (56,056,056 ns, 0.05%)</title><rect x="329.7" y="477" width="0.6" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="332.67" y="487.5" ></text>
+</g>
+<g >
+<title>kmem_cache_alloc_node_noprof (181,181,181 ns, 0.17%)</title><rect x="340.9" y="557" width="2.0" height="15.0" fill="rgb(236,107,34)" rx="2" ry="2" />
+<text  x="343.86" y="567.5" ></text>
+</g>
+<g >
+<title>ip_output (17,300,300,283 ns, 16.59%)</title><rect x="122.2" y="477" width="195.7" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="125.15" y="487.5" >ip_output</text>
+</g>
+<g >
+<title>start_thread (104,276,276,172 ns, 100.00%)</title><rect x="10.0" y="861" width="1180.0" height="15.0" fill="rgb(241,156,40)" rx="2" ry="2" />
+<text  x="13.00" y="871.5" >start_thread</text>
+</g>
+<g >
+<title>security_socket_recvmsg (159,159,159 ns, 0.15%)</title><rect x="474.9" y="621" width="1.8" height="15.0" fill="rgb(236,170,34)" rx="2" ry="2" />
+<text  x="477.93" y="631.5" ></text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt;::_M_replace (371,371,371 ns, 0.36%)</title><rect x="801.3" y="733" width="4.2" height="15.0" fill="rgb(252,146,52)" rx="2" ry="2" />
+<text  x="804.32" y="743.5" ></text>
+</g>
+<g >
+<title>__put_user_nocheck_8 (99,099,099 ns, 0.10%)</title><rect x="1150.9" y="685" width="1.1" height="15.0" fill="rgb(236,141,34)" rx="2" ry="2" />
+<text  x="1153.89" y="695.5" ></text>
+</g>
+<g >
+<title>do_syscall_64 (3,056,056,053 ns, 2.93%)</title><rect x="1144.6" y="749" width="34.6" height="15.0" fill="rgb(236,189,34)" rx="2" ry="2" />
+<text  x="1147.63" y="759.5" >do..</text>
+</g>
+<g >
+<title>mod_timer (161,161,161 ns, 0.15%)</title><rect x="326.0" y="493" width="1.8" height="15.0" fill="rgb(236,140,34)" rx="2" ry="2" />
+<text  x="328.98" y="503.5" ></text>
+</g>
+<g >
+<title>__tcp_cleanup_rbuf (1,287,287,286 ns, 1.23%)</title><rect x="457.0" y="557" width="14.5" height="15.0" fill="rgb(236,128,34)" rx="2" ry="2" />
+<text  x="459.98" y="567.5" ></text>
+</g>
+<g >
+<title>__netif_receive_skb (13,655,655,642 ns, 13.10%)</title><rect x="135.8" y="285" width="154.6" height="15.0" fill="rgb(236,148,34)" rx="2" ry="2" />
+<text  x="138.84" y="295.5" >__netif_receive_skb</text>
+</g>
+<g >
+<title>_raw_spin_unlock_irqrestore (173,173,173 ns, 0.17%)</title><rect x="366.2" y="93" width="1.9" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="369.18" y="103.5" ></text>
+</g>
+<g >
+<title>fdget (166,166,166 ns, 0.16%)</title><rect x="86.9" y="637" width="1.8" height="15.0" fill="rgb(236,186,34)" rx="2" ry="2" />
+<text  x="89.87" y="647.5" ></text>
+</g>
+<g >
+<title>skb_defer_free_flush (80,080,080 ns, 0.08%)</title><rect x="303.9" y="333" width="0.9" height="15.0" fill="rgb(236,143,34)" rx="2" ry="2" />
+<text  x="306.88" y="343.5" ></text>
+</g>
+<g >
+<title>selinux_ip_postroute (68,068,068 ns, 0.07%)</title><rect x="394.5" y="461" width="0.8" height="15.0" fill="rgb(236,179,34)" rx="2" ry="2" />
+<text  x="397.50" y="471.5" ></text>
+</g>
+<g >
+<title>selinux_file_permission (77,077,077 ns, 0.07%)</title><rect x="769.6" y="605" width="0.8" height="15.0" fill="rgb(236,179,34)" rx="2" ry="2" />
+<text  x="772.57" y="615.5" ></text>
+</g>
+<g >
+<title>__ip_finish_output (16,884,884,868 ns, 16.19%)</title><rect x="123.3" y="445" width="191.0" height="15.0" fill="rgb(236,125,34)" rx="2" ry="2" />
+<text  x="126.26" y="455.5" >__ip_finish_output</text>
+</g>
+<g >
+<title>coreshard::cmd::lookup (45,045,045 ns, 0.04%)</title><rect x="482.2" y="717" width="0.5" height="15.0" fill="rgb(236,133,34)" rx="2" ry="2" />
+<text  x="485.23" y="727.5" ></text>
+</g>
+<g >
+<title>cfree@GLIBC_2.2.5 (49,049,049 ns, 0.05%)</title><rect x="533.8" y="653" width="0.6" height="15.0" fill="rgb(246,123,45)" rx="2" ry="2" />
+<text  x="536.83" y="663.5" ></text>
+</g>
+<g >
+<title>selinux_sock_rcv_skb_compat (101,101,101 ns, 0.10%)</title><rect x="152.3" y="125" width="1.2" height="15.0" fill="rgb(236,179,34)" rx="2" ry="2" />
+<text  x="155.32" y="135.5" ></text>
+</g>
+<g >
+<title>__GI___pthread_enable_asynccancel (61,061,061 ns, 0.06%)</title><rect x="68.8" y="749" width="0.7" height="15.0" fill="rgb(236,119,34)" rx="2" ry="2" />
+<text  x="71.80" y="759.5" ></text>
+</g>
+<g >
+<title>tcp_data_queue (854,854,854 ns, 0.82%)</title><rect x="179.2" y="141" width="9.6" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="182.15" y="151.5" ></text>
+</g>
+<g >
+<title>tcp_ack (1,275,275,274 ns, 1.22%)</title><rect x="164.4" y="141" width="14.5" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="167.45" y="151.5" ></text>
+</g>
+<g >
+<title>sock_poll (371,371,371 ns, 0.36%)</title><rect x="1160.9" y="653" width="4.2" height="15.0" fill="rgb(236,175,34)" rx="2" ry="2" />
+<text  x="1163.91" y="663.5" ></text>
+</g>
+<g >
+<title>rw_verify_area (119,119,119 ns, 0.11%)</title><rect x="769.2" y="637" width="1.3" height="15.0" fill="rgb(236,117,34)" rx="2" ry="2" />
+<text  x="772.19" y="647.5" ></text>
+</g>
+<g >
+<title>entry_SYSCALL_64_after_hwframe (3,062,062,059 ns, 2.94%)</title><rect x="1144.6" y="765" width="34.7" height="15.0" fill="rgb(236,196,34)" rx="2" ry="2" />
+<text  x="1147.63" y="775.5" >en..</text>
+</g>
+<g >
+<title>do_softirq (3,078,078,075 ns, 2.95%)</title><rect x="357.6" y="397" width="34.9" height="15.0" fill="rgb(236,189,34)" rx="2" ry="2" />
+<text  x="360.65" y="407.5" >do..</text>
+</g>
+<g >
+<title>operator new (816,816,816 ns, 0.78%)</title><rect x="592.1" y="685" width="9.3" height="15.0" fill="rgb(235,195,33)" rx="2" ry="2" />
+<text  x="595.14" y="695.5" ></text>
+</g>
+<g >
+<title>__kfree_skb (60,060,060 ns, 0.06%)</title><rect x="463.2" y="109" width="0.6" height="15.0" fill="rgb(236,119,34)" rx="2" ry="2" />
+<text  x="466.15" y="119.5" ></text>
+</g>
+<g >
+<title>_raw_spin_lock_bh (54,054,054 ns, 0.05%)</title><rect x="93.0" y="589" width="0.7" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="96.04" y="599.5" ></text>
+</g>
+<g >
+<title>coreshard::server::EventLoop::run_once (103,824,824,721 ns, 99.57%)</title><rect x="10.5" y="797" width="1174.9" height="15.0" fill="rgb(251,133,51)" rx="2" ry="2" />
+<text  x="13.48" y="807.5" >coreshard::server::EventLoop::run_once</text>
+</g>
+<g >
+<title>do_syscall_64 (3,946,946,943 ns, 3.79%)</title><rect x="23.2" y="717" width="44.6" height="15.0" fill="rgb(236,189,34)" rx="2" ry="2" />
+<text  x="26.16" y="727.5" >do_s..</text>
+</g>
+<g >
+<title>tcp_check_space (146,146,146 ns, 0.14%)</title><rect x="154.9" y="157" width="1.6" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="157.86" y="167.5" ></text>
+</g>
+<g >
+<title>process_backlog (14,040,040,026 ns, 13.46%)</title><rect x="135.3" y="301" width="158.9" height="15.0" fill="rgb(236,184,34)" rx="2" ry="2" />
+<text  x="138.30" y="311.5" >process_backlog</text>
+</g>
+<g >
+<title>__napi_poll (597,597,597 ns, 0.57%)</title><rect x="460.7" y="285" width="6.8" height="15.0" fill="rgb(236,148,34)" rx="2" ry="2" />
+<text  x="463.74" y="295.5" ></text>
+</g>
+<g >
+<title>_int_free (955,955,955 ns, 0.92%)</title><rect x="836.4" y="717" width="10.8" height="15.0" fill="rgb(246,153,46)" rx="2" ry="2" />
+<text  x="839.37" y="727.5" ></text>
+</g>
+<g >
+<title>_int_malloc (1,974,974,973 ns, 1.89%)</title><rect x="694.9" y="653" width="22.3" height="15.0" fill="rgb(238,153,36)" rx="2" ry="2" />
+<text  x="697.89" y="663.5" >_..</text>
+</g>
+<g >
+<title>__ip_finish_output (3,358,358,355 ns, 3.22%)</title><rect x="356.4" y="461" width="38.0" height="15.0" fill="rgb(236,125,34)" rx="2" ry="2" />
+<text  x="359.42" y="471.5" >__i..</text>
+</g>
+<g >
+<title>coreshard-serve (104,276,276,172 ns, 100.00%)</title><rect x="10.0" y="893" width="1180.0" height="15.0" fill="rgb(240,133,38)" rx="2" ry="2" />
+<text  x="13.00" y="903.5" >coreshard-serve</text>
+</g>
+<g >
+<title>_int_malloc (310,310,310 ns, 0.30%)</title><rect x="642.0" y="605" width="3.5" height="15.0" fill="rgb(238,153,36)" rx="2" ry="2" />
+<text  x="644.97" y="615.5" ></text>
+</g>
+<g >
+<title>sock_def_readable (752,752,752 ns, 0.72%)</title><rect x="179.6" y="109" width="8.5" height="15.0" fill="rgb(236,175,34)" rx="2" ry="2" />
+<text  x="182.63" y="119.5" ></text>
+</g>
+<g >
+<title>__GI___pthread_disable_asynccancel (72,072,072 ns, 0.07%)</title><rect x="68.0" y="749" width="0.8" height="15.0" fill="rgb(236,119,34)" rx="2" ry="2" />
+<text  x="70.99" y="759.5" ></text>
+</g>
+<g >
+<title>coreshard::server::ShardDispatcher::command (10,337,337,327 ns, 9.91%)</title><rect x="601.6" y="717" width="117.0" height="15.0" fill="rgb(254,133,54)" rx="2" ry="2" />
+<text  x="604.57" y="727.5" >coreshard::ser..</text>
+</g>
+<g >
+<title>coreshard::server::Connection::on_events (56,056,056 ns, 0.05%)</title><rect x="69.8" y="781" width="0.7" height="15.0" fill="rgb(238,133,36)" rx="2" ry="2" />
+<text  x="72.82" y="791.5" ></text>
+</g>
+<g >
+<title>__ip_queue_xmit (17,845,845,828 ns, 17.11%)</title><rect x="116.5" y="509" width="201.9" height="15.0" fill="rgb(236,125,34)" rx="2" ry="2" />
+<text  x="119.49" y="519.5" >__ip_queue_xmit</text>
+</g>
+<g >
+<title>selinux_ip_postroute_compat (228,228,228 ns, 0.22%)</title><rect x="314.6" y="429" width="2.6" height="15.0" fill="rgb(236,179,34)" rx="2" ry="2" />
+<text  x="317.62" y="439.5" ></text>
+</g>
+<g >
+<title>lock_sock_nested (168,168,168 ns, 0.16%)</title><rect x="428.7" y="589" width="1.9" height="15.0" fill="rgb(236,151,34)" rx="2" ry="2" />
+<text  x="431.66" y="599.5" ></text>
+</g>
+<g >
+<title>read (789,789,789 ns, 0.76%)</title><rect x="761.8" y="749" width="9.0" height="15.0" fill="rgb(241,184,40)" rx="2" ry="2" />
+<text  x="764.82" y="759.5" ></text>
+</g>
+<g >
+<title>coreshard::cmd::CommandTable::find (1,507,507,506 ns, 1.45%)</title><rect x="609.3" y="685" width="17.1" height="15.0" fill="rgb(248,133,48)" rx="2" ry="2" />
+<text  x="612.35" y="695.5" ></text>
+</g>
+<g >
+<title>_raw_spin_unlock_bh (54,054,054 ns, 0.05%)</title><rect x="95.2" y="589" width="0.6" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="98.17" y="599.5" ></text>
+</g>
+<g >
+<title>napi_consume_skb (163,163,163 ns, 0.16%)</title><rect x="390.3" y="317" width="1.8" height="15.0" fill="rgb(236,171,34)" rx="2" ry="2" />
+<text  x="393.28" y="327.5" ></text>
+</g>
+<g >
+<title>_raw_spin_unlock_bh (89,089,089 ns, 0.09%)</title><rect x="429.6" y="573" width="1.0" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="432.56" y="583.5" ></text>
+</g>
+<g >
+<title>coreshard::resp::(anonymous namespace)::read_length (300,300,300 ns, 0.29%)</title><rect x="580.9" y="685" width="3.4" height="15.0" fill="rgb(236,133,34)" rx="2" ry="2" />
+<text  x="583.94" y="695.5" ></text>
+</g>
+<g >
+<title>coreshard::resp::write_bulk (3,480,480,477 ns, 3.34%)</title><rect x="1079.0" y="733" width="39.4" height="15.0" fill="rgb(226,133,23)" rx="2" ry="2" />
+<text  x="1081.97" y="743.5" >cor..</text>
+</g>
+<g >
+<title>sk_reset_timer (167,167,167 ns, 0.16%)</title><rect x="325.9" y="509" width="1.9" height="15.0" fill="rgb(236,114,34)" rx="2" ry="2" />
+<text  x="328.91" y="519.5" ></text>
+</g>
+<g >
+<title>read_tsc (99,099,099 ns, 0.10%)</title><rect x="473.5" y="541" width="1.2" height="15.0" fill="rgb(236,184,34)" rx="2" ry="2" />
+<text  x="476.54" y="551.5" ></text>
+</g>
+<g >
+<title>clock_gettime@@GLIBC_2.17 (137,137,137 ns, 0.13%)</title><rect x="15.9" y="781" width="1.6" height="15.0" fill="rgb(233,102,31)" rx="2" ry="2" />
+<text  x="18.90" y="791.5" ></text>
+</g>
+<g >
+<title>ip_finish_output2 (965,965,965 ns, 0.93%)</title><rect x="459.8" y="397" width="10.9" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="462.81" y="407.5" ></text>
+</g>
+<g >
+<title>coreshard::server::ShardKeyspace::insert_or_assign (780,780,780 ns, 0.75%)</title><rect x="1069.9" y="717" width="8.8" height="15.0" fill="rgb(244,133,43)" rx="2" ry="2" />
+<text  x="1072.87" y="727.5" ></text>
+</g>
+<g >
+<title>coreshard::msg::Outbox::flush (4,504,504,500 ns, 4.32%)</title><rect x="18.6" y="781" width="50.9" height="15.0" fill="rgb(236,133,34)" rx="2" ry="2" />
+<text  x="21.56" y="791.5" >cores..</text>
+</g>
+<g >
+<title>selinux_socket_sendmsg (123,123,123 ns, 0.12%)</title><rect x="345.0" y="621" width="1.4" height="15.0" fill="rgb(236,179,34)" rx="2" ry="2" />
+<text  x="347.97" y="631.5" ></text>
+</g>
+<g >
+<title>_copy_to_iter (538,538,538 ns, 0.52%)</title><rect x="448.7" y="525" width="6.1" height="15.0" fill="rgb(236,180,34)" rx="2" ry="2" />
+<text  x="451.72" y="535.5" ></text>
+</g>
+<g >
+<title>release_sock (120,120,120 ns, 0.12%)</title><rect x="430.6" y="589" width="1.3" height="15.0" fill="rgb(236,187,34)" rx="2" ry="2" />
+<text  x="433.56" y="599.5" ></text>
+</g>
+<g >
+<title>tcp_rearm_rto (186,186,186 ns, 0.18%)</title><rect x="325.7" y="525" width="2.1" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="328.70" y="535.5" ></text>
+</g>
+<g >
+<title>ip_protocol_deliver_rcu (2,538,538,536 ns, 2.43%)</title><rect x="359.5" y="221" width="28.7" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="362.45" y="231.5" >ip..</text>
+</g>
+<g >
+<title>_raw_spin_unlock (45,045,045 ns, 0.04%)</title><rect x="150.2" y="173" width="0.6" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="153.24" y="183.5" ></text>
+</g>
+<g >
+<title>coreshard::store::Dict::insert_or_assign (615,615,615 ns, 0.59%)</title><rect x="1071.7" y="685" width="7.0" height="15.0" fill="rgb(244,133,43)" rx="2" ry="2" />
+<text  x="1074.73" y="695.5" ></text>
+</g>
+<g >
+<title>coreshard::store::Dict::lookup (4,042,042,038 ns, 3.88%)</title><rect x="487.5" y="669" width="45.7" height="15.0" fill="rgb(236,133,34)" rx="2" ry="2" />
+<text  x="490.46" y="679.5" >core..</text>
+</g>
+<g >
+<title>__slab_free.isra.0 (95,095,095 ns, 0.09%)</title><rect x="174.7" y="61" width="1.1" height="15.0" fill="rgb(236,132,34)" rx="2" ry="2" />
+<text  x="177.70" y="71.5" ></text>
+</g>
+<g >
+<title>coreshard::server::Connection::open_slot (1,355,355,354 ns, 1.30%)</title><rect x="630.4" y="685" width="15.4" height="15.0" fill="rgb(243,133,42)" rx="2" ry="2" />
+<text  x="633.44" y="695.5" ></text>
+</g>
+<g >
+<title>__libc_recv (52,052,052 ns, 0.05%)</title><rect x="401.7" y="749" width="0.6" height="15.0" fill="rgb(237,154,35)" rx="2" ry="2" />
+<text  x="404.71" y="759.5" ></text>
+</g>
+<g >
+<title>__x64_sys_recvfrom (5,184,184,179 ns, 4.97%)</title><rect x="419.2" y="669" width="58.7" height="15.0" fill="rgb(236,154,34)" rx="2" ry="2" />
+<text  x="422.25" y="679.5" >__x64_..</text>
+</g>
+<g >
+<title>ip_send_check (91,091,091 ns, 0.09%)</title><rect x="119.6" y="461" width="1.0" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="122.58" y="471.5" ></text>
+</g>
+<g >
+<title>_raw_spin_lock_bh (194,194,194 ns, 0.19%)</title><rect x="426.4" y="589" width="2.2" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="429.41" y="599.5" ></text>
+</g>
+<g >
+<title>__memmove_avx_unaligned_erms (166,166,166 ns, 0.16%)</title><rect x="606.4" y="701" width="1.9" height="15.0" fill="rgb(231,151,28)" rx="2" ry="2" />
+<text  x="609.42" y="711.5" ></text>
+</g>
+<g >
+<title>__netif_receive_skb (559,559,559 ns, 0.54%)</title><rect x="460.9" y="253" width="6.3" height="15.0" fill="rgb(236,148,34)" rx="2" ry="2" />
+<text  x="463.88" y="263.5" ></text>
+</g>
+<g >
+<title>coreshard::server::Connection::read_and_execute (28,018,017,990 ns, 26.87%)</title><rect x="402.4" y="749" width="317.0" height="15.0" fill="rgb(240,133,38)" rx="2" ry="2" />
+<text  x="405.37" y="759.5" >coreshard::server::Connection::read_and_ex..</text>
+</g>
+<g >
+<title>__GI___libc_write (4,229,229,225 ns, 4.06%)</title><rect x="20.1" y="749" width="47.9" height="15.0" fill="rgb(240,119,38)" rx="2" ry="2" />
+<text  x="23.13" y="759.5" >__GI..</text>
+</g>
+<g >
+<title>__wake_up_sync_key (1,650,650,649 ns, 1.58%)</title><rect x="368.5" y="125" width="18.7" height="15.0" fill="rgb(236,119,34)" rx="2" ry="2" />
+<text  x="371.51" y="135.5" ></text>
+</g>
+<g >
+<title>nf_hook_slow (279,279,279 ns, 0.27%)</title><rect x="314.5" y="461" width="3.1" height="15.0" fill="rgb(236,179,34)" rx="2" ry="2" />
+<text  x="317.47" y="471.5" ></text>
+</g>
+<g >
+<title>tcp_v4_do_rcv (11,757,757,746 ns, 11.28%)</title><rect x="154.0" y="173" width="133.1" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="157.02" y="183.5" >tcp_v4_do_rcv</text>
+</g>
+<g >
+<title>skb_attempt_defer_free (294,294,294 ns, 0.28%)</title><rect x="437.4" y="573" width="3.3" height="15.0" fill="rgb(236,143,34)" rx="2" ry="2" />
+<text  x="440.41" y="583.5" ></text>
+</g>
+<g >
+<title>__send (23,930,930,907 ns, 22.95%)</title><rect x="76.5" y="733" width="270.8" height="15.0" fill="rgb(251,132,51)" rx="2" ry="2" />
+<text  x="79.47" y="743.5" >__send</text>
+</g>
+<g >
+<title>sk_filter_trim_cap (235,235,235 ns, 0.23%)</title><rect x="150.9" y="173" width="2.7" height="15.0" fill="rgb(236,114,34)" rx="2" ry="2" />
+<text  x="153.91" y="183.5" ></text>
+</g>
+<g >
+<title>read_tsc (59,059,059 ns, 0.06%)</title><rect x="284.0" y="125" width="0.6" height="15.0" fill="rgb(236,184,34)" rx="2" ry="2" />
+<text  x="286.98" y="135.5" ></text>
+</g>
+<g >
+<title>__memcmp_avx2_movbe (357,357,357 ns, 0.34%)</title><rect x="936.3" y="701" width="4.1" height="15.0" fill="rgb(235,151,33)" rx="2" ry="2" />
+<text  x="939.32" y="711.5" ></text>
+</g>
+<g >
+<title>__tcp_push_pending_frames (19,592,592,573 ns, 18.79%)</title><rect x="109.5" y="573" width="221.7" height="15.0" fill="rgb(236,128,34)" rx="2" ry="2" />
+<text  x="112.49" y="583.5" >__tcp_push_pending_frames</text>
+</g>
+<g >
+<title>__memmove_avx_unaligned_erms (144,144,144 ns, 0.14%)</title><rect x="929.4" y="733" width="1.6" height="15.0" fill="rgb(231,151,28)" rx="2" ry="2" />
+<text  x="932.40" y="743.5" ></text>
+</g>
+<g >
+<title>malloc (192,192,192 ns, 0.18%)</title><rect x="588.5" y="653" width="2.2" height="15.0" fill="rgb(238,112,36)" rx="2" ry="2" />
+<text  x="591.49" y="663.5" ></text>
+</g>
+<g >
+<title>tcp_event_new_data_sent (52,052,052 ns, 0.05%)</title><rect x="396.7" y="557" width="0.6" height="15.0" fill="rgb(236,169,34)" rx="2" ry="2" />
+<text  x="399.68" y="567.5" ></text>
+</g>
+<g >
+<title>_raw_spin_unlock_irq (46,046,046 ns, 0.04%)</title><rect x="388.7" y="301" width="0.5" height="15.0" fill="rgb(236,166,34)" rx="2" ry="2" />
+<text  x="391.69" y="311.5" ></text>
+</g>
+<g >
+<title>vfs_write (3,254,254,251 ns, 3.12%)</title><rect x="30.9" y="653" width="36.8" height="15.0" fill="rgb(236,128,34)" rx="2" ry="2" />
+<text  x="33.90" y="663.5" >vfs..</text>
+</g>
+<g >
+<title>_int_malloc (1,678,678,677 ns, 1.61%)</title><rect x="665.8" y="637" width="19.0" height="15.0" fill="rgb(238,153,36)" rx="2" ry="2" />
+<text  x="668.79" y="647.5" ></text>
+</g>
+<g >
+<title>loopback_xmit (69,069,069 ns, 0.07%)</title><rect x="469.6" y="349" width="0.7" height="15.0" fill="rgb(236,151,34)" rx="2" ry="2" />
+<text  x="472.56" y="359.5" ></text>
+</g>
+<g >
+<title>cfree@GLIBC_2.2.5 (204,204,204 ns, 0.20%)</title><rect x="13.6" y="781" width="2.3" height="15.0" fill="rgb(246,123,45)" rx="2" ry="2" />
+<text  x="16.59" y="791.5" ></text>
+</g>
+<g >
+<title>handle_softirqs (792,792,792 ns, 0.76%)</title><rect x="460.4" y="317" width="9.0" height="15.0" fill="rgb(236,146,34)" rx="2" ry="2" />
+<text  x="463.39" y="327.5" ></text>
+</g>
+<g >
+<title>ip_finish_output (16,938,938,922 ns, 16.24%)</title><rect x="122.8" y="461" width="191.7" height="15.0" fill="rgb(236,144,34)" rx="2" ry="2" />
+<text  x="125.79" y="471.5" >ip_finish_output</text>
+</g>
+<g >
+<title>enqueue_to_backlog (252,252,252 ns, 0.24%)</title><rect x="306.4" y="333" width="2.9" height="15.0" fill="rgb(236,205,34)" rx="2" ry="2" />
+<text  x="309.44" y="343.5" ></text>
+</g>
+<g >
+<title>entry_SYSCALL_64_after_hwframe (5,814,814,809 ns, 5.58%)</title><rect x="412.2" y="717" width="65.8" height="15.0" fill="rgb(236,196,34)" rx="2" ry="2" />
+<text  x="415.24" y="727.5" >entry_S..</text>
+</g>
+<g >
+<title>coreshard::server::EventLoop::serve (32,890,890,858 ns, 31.54%)</title><rect x="347.3" y="781" width="372.2" height="15.0" fill="rgb(240,133,38)" rx="2" ry="2" />
+<text  x="350.34" y="791.5" >coreshard::server::EventLoop::serve</text>
+</g>
+</g>
+</svg>

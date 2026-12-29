@@ -1,0 +1,6 @@
+server:  coreshard-server 0.0.1 (RelWithDebInfo, GNU 13.3.0) --mode=sn --threads 4 --queue-capacity 8
+  ok    ordering: 5 x 10,000 pipelined commands: every reply in order and right (0.2 s)
+  ok    read-your-writes: 1,000,000 SET-then-GET pairs: every GET saw its SET (2.2 s)
+  ok    disconnect-storm: 600 clients left mid-stream (600,000 commands): server still fine (1.7 s)
+  ok    server exit code 0 after SIGTERM, 0 sanitizer report lines
+PASS
