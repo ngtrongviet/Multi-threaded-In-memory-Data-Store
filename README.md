@@ -49,6 +49,12 @@ the raw data committed in `results/raw/`, in about 10 seconds.
 
 ## Quickstart
 
+![Demo: coreshard with 4 shards, a cross-shard MGET from redis-cli, then make bench-quick](docs/demo.gif)
+
+The demo above is [`tools/demo.sh`](tools/demo.sh), recorded with asciinema as
+[`docs/demo.cast`](docs/demo.cast) (`asciinema play docs/demo.cast` replays it in a terminal);
+pauses longer than 3 s, most of bench-quick's 2 minutes, are cut to 3 s.
+
 Needs Ubuntu 24.04 (native or WSL2) with GCC 13, Clang 18, CMake 3.28+ and Ninja; the install
 step in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) lists the exact packages.
 
